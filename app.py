@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-SR Assistant v6 — Shahid ka apna local AI assistant.
+SR Assistant v7 — Shahid ka apna local AI assistant.
 Sirf Python standard library. Koi pip install nahi.
 Web UI localhost:8765 par. Do raste hain:
   1) Ollama (localhost:11434) — offline, laptop ke andar, slow magar muft.
   2) Online API key (Bytez / Gemini) — internet par, tez, free limit ke sath.
 Auto mode me Ollama ho to offline, na ho to API key se online chalega.
+v7: Bytez model fix — purana default (Qwen/Qwen3-4B) live par nahi
+    mila, is liye naya default + model na mile to key ki models list
+    se sahi free model khud chun kar dobara try (khud theek ho jata hai).
 v6: ⚙ Settings screen — mode, provider, model aur API key (sirf is
     computer par sr-settings.json me; key chat/GitHub me kabhi nahi jati).
 v5: jawab lafz ba lafz (streaming) aata hai, pura jawab banne ka wait nahi.
@@ -26,7 +29,7 @@ import urllib.error
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "6"
+VERSION = "7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.path.join(BASE_DIR, "sr-files")
 # Settings (mode/provider/model/API key) sirf is computer par is file me
@@ -72,7 +75,18 @@ ONLINE_PROVIDERS = {
         "label": "Bytez",
         "url": "https://api.bytez.com/models/v2/openai/v1/chat/completions",
         "models_url": "https://api.bytez.com/models/v2/openai/v1/models",
-        "default_model": "Qwen/Qwen3-4B",
+        # v6 ka default Qwen/Qwen3-4B Bytez docs ke example me hai,
+        # lekin Shahid ke laptop par live jawab "model nahi mila"
+        # (404) aaya — catalogue badal gaya hai. Naya default
+        # Instruct-2507 hai, aur phir bhi na mile to neeche wala
+        # khud-chunne wala hissa key ki models list se sahi free
+        # model chun kar dobara try karta hai.
+        "default_model": "Qwen/Qwen3-4B-Instruct-2507",
+        "fallback_models": ["Qwen/Qwen3-4B-Instruct-2507",
+                            "Qwen/Qwen3-1.7B",
+                            "Qwen/Qwen2.5-3B-Instruct",
+                            "Qwen/Qwen2.5-Coder-3B-Instruct",
+                            "Qwen/Qwen3-4B"],
         "key_help": "bytez.com par account banao, phir bytez.com/api se key copy karo.",
     },
     "gemini": {
@@ -234,7 +248,9 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <div id="model"></div></div>
   <div class="card"><h3>Ye kya hai</h3>
     <p>Tumhara apna assistant, sirf is computer par. Ollama ho to internet ke baghair chalega, API key lagao to online tez jawab milega.</p></div>
-  <div class="card"><h3>Naya v6 me</h3>
+  <div class="card"><h3>Naya v7 me</h3>
+    <p>🔧 <b>Bytez model fix</b> — purana model naam Bytez par nahi mila tha. Ab naya naam hai, aur model na mile to SR Assistant khud sahi free model chun kar dobara try karta hai.</p></div>
+  <div class="card"><h3>Pehle se hai</h3>
     <p>⚙️ <b>API key option</b> — upar <b>Settings</b> me Bytez ya Gemini ki key lagao, jawab internet se tez aayega. Ollama ho to offline bhi chalega, na ho to online. Key sirf is computer par rehti hai.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>✍️ <b>Lafz ba lafz jawab</b> — jawab bante hi samne aata jayega. Beech me rokna ho to <b>⏹ Ruko</b> dabao.</p></div>
@@ -244,7 +260,7 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <p>▶ <b>Code Chalao</b> — Python code ke neeche button dabao, code wahin chal kar result dikha dega. Error aaye to aik click par fix bhi karwa sakte ho.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>💾 <b>File Save</b> — code ya jawab asal file ban kar <b>sr-files</b> folder me save hota hai. Purani file kabhi mit-ti nahi.</p></div>
-  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 6 • Local • Offline + Online</div>
+  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 7 • Local • Offline + Online</div>
 </aside>
 <main>
   <header>
@@ -845,6 +861,11 @@ def load_settings():
             if isinstance(data.get("api_keys"), dict):
                 s["api_keys"] = {k: str(v).strip() for k, v in data["api_keys"].items()
                                  if k in ONLINE_PROVIDERS and str(v).strip()}
+            # v7 migration: v6 ka default Bytez model live par nahi
+            # mila tha. Agar wahi naam save hai to hata do, taake
+            # naya default lage — warna purana naam hi chalta rahega.
+            if s["models"].get("bytez") == "Qwen/Qwen3-4B":
+                s["models"].pop("bytez", None)
     except Exception:
         pass  # file na ho / kharab ho to default settings, crash kabhi nahi
     return s
@@ -996,27 +1017,118 @@ def stream_ollama(model, messages):
                           "START.bat dobara chalao, ya ⚙ Settings me Online API chuno.")
 
 
+def _model_ids(payload):
+    """Models list ke jawab se model naamon ki list nikalo.
+
+    OpenAI wala jawab {"data": [{"id": ...}]} hota hai, Bytez ki
+    apni list {"output": [{...}]} bhi ho sakti hai — dono sambhalo.
+    """
+    ids = []
+    rows = []
+    if isinstance(payload, dict):
+        for key in ("data", "output", "models"):
+            if isinstance(payload.get(key), list):
+                rows = payload[key]
+                break
+    elif isinstance(payload, list):
+        rows = payload
+    for row in rows:
+        if isinstance(row, str):
+            ids.append(row)
+        elif isinstance(row, dict):
+            for key in ("id", "modelId", "model_id", "name"):
+                if isinstance(row.get(key), str) and row[key].strip():
+                    ids.append(row[key].strip())
+                    break
+    return ids
+
+
+def _pick_free_model(provider, ids, avoid=""):
+    """List me se free chat model chuno (Bytez free: open model 7B tak).
+
+    Pehle tajweez wale naam, phir Qwen instruct/coder chote model.
+    Base/thinking/vision/audio/embedding aur 7B se bare model nahi.
+    """
+    if not ids:
+        return None
+    for want in ONLINE_PROVIDERS[provider].get("fallback_models", []):
+        if want in ids and want != avoid:
+            return want
+    bad = ("base", "thinking", "-vl", "vision", "audio", "embed",
+           "rerank", "whisper", "tts", "image", "guard")
+    best, best_score = None, -1
+    for mid in ids:
+        low = mid.lower()
+        if mid == avoid or any(b in low for b in bad):
+            continue
+        size = re.search(r"(\d+(?:\.\d+)?)\s*b(?:\b|[-_/])", low)
+        if size and float(size.group(1)) > 7:
+            continue  # free plan ki had se bara
+        score = 0
+        if "qwen" in low:
+            score += 40
+        if "instruct" in low:
+            score += 30
+        if "coder" in low:
+            score += 15
+        if "chat" in low:
+            score += 10
+        if size:  # bara (had ke andar) model aam tor par behtar jawab
+            score += float(size.group(1))
+        if score > best_score:
+            best, best_score = mid, score
+    return best
+
+
+def _fetch_model_ids(provider, key):
+    req = urllib.request.Request(
+        ONLINE_PROVIDERS[provider]["models_url"],
+        headers={"Authorization": "Bearer " + key,
+                 "User-Agent": "SR-Assistant"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return _model_ids(json.loads(r.read(2 * 1024 * 1024).decode(
+            "utf-8", "replace")))
+
+
+def _remember_model(provider, model):
+    """Khud chuna hua sahi model save kar lo, agli dafa wahi chale."""
+    try:
+        s = load_settings()
+        s["models"][provider] = model
+        save_settings(s)
+    except Exception:
+        pass  # save na ho to bhi jawab rukna nahi chahiye
+
+
 def _online_error(provider, exc):
     label = ONLINE_PROVIDERS[provider]["label"]
     if isinstance(exc, urllib.error.HTTPError):
         code = exc.code
-        if code in (401, 403):
-            return EngineError(label + " ne key qabool nahi ki. ⚙ Settings me key dobara "
-                               "copy kar ke lagao — poori key ho, space na ho.")
-        if code == 429:
-            return EngineError(label + " ki free limit khatam ho gayi hai. Thodi dair baad "
-                               "try karo, ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
-        if code == 404:
-            return EngineError(label + " par ye model nahi mila. ⚙ Settings me model ka "
-                               "naam check karo, ya tajweez wala naam rehne do: "
-                               + ONLINE_PROVIDERS[provider]["default_model"])
-        return EngineError(label + " se jawab nahi aaya (error %d). Thodi dair baad "
-                           "dobara try karo." % code)
+        err = _online_http_error(provider, code)
+        err.http_code = code  # retry wala hissa sirf 404 par chalega
+        return err
     return EngineError(label + " tak internet nahi pahuncha. Internet check karo, "
                        "ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
 
 
-def stream_online(provider, model, key, messages):
+def _online_http_error(provider, code):
+    label = ONLINE_PROVIDERS[provider]["label"]
+    if code in (401, 403):
+        return EngineError(label + " ne key qabool nahi ki. ⚙ Settings me key dobara "
+                           "copy kar ke lagao — poori key ho, space na ho.")
+    if code == 429:
+        return EngineError(label + " ki free limit khatam ho gayi hai. Thodi dair baad "
+                           "try karo, ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
+    if code == 404:
+        return EngineError(label + " par ye model nahi mila, aur models list se "
+                           "doosra free model bhi nahi mila. ⚙ Settings me "
+                           "🧪 Key Test dabao, ya model ka naam badal kar dekho: "
+                           + ONLINE_PROVIDERS[provider]["default_model"])
+    return EngineError(label + " se jawab nahi aaya (error %d). Thodi dair baad "
+                       "dobara try karo." % code)
+
+
+def _stream_online_once(provider, model, key, messages):
     """Bytez/Gemini se lafz ba lafz tukre do (OpenAI-compatible SSE).
 
     Server har tukra 'data: {...}' line me bhejta hai, aakhir me
@@ -1046,8 +1158,13 @@ def stream_online(provider, model, key, messages):
                 if isinstance(out, dict) and out.get("error"):
                     err = out["error"]
                     text = err.get("message") if isinstance(err, dict) else str(err)
-                    raise EngineError(ONLINE_PROVIDERS[provider]["label"]
-                                      + " se jawab nahi aaya: " + str(text)[:300])
+                    e = EngineError(ONLINE_PROVIDERS[provider]["label"]
+                                    + " se jawab nahi aaya: " + str(text)[:300])
+                    if "model" in str(text).lower() and (
+                            "not found" in str(text).lower()
+                            or "does not exist" in str(text).lower()):
+                        e.http_code = 404  # khud model badal kar retry ho
+                    raise e
                 choices = out.get("choices") or []
                 if choices:
                     delta = choices[0].get("delta") or {}
@@ -1058,6 +1175,39 @@ def stream_online(provider, model, key, messages):
         raise
     except Exception as exc:
         raise _online_error(provider, exc)
+
+
+def stream_online(provider, model, key, messages):
+    """Online jawab; model na mile (404) to khud theek kar ke retry.
+
+    Catalogue badal jaye to aik naam par atke rehne ki jagah key ki
+    models list mangwao, sahi free model chuno, save karo, aur usi
+    sawal ka jawab us model se do. Jawab shuru ho chuka ho to retry
+    nahi (aadha jawab dobara nahi aayega).
+    """
+    got_any = False
+    try:
+        for chunk in _stream_online_once(provider, model, key, messages):
+            got_any = True
+            yield chunk
+        return
+    except EngineError as e:
+        # Sirf "model nahi mila" (404) par khud theek karo. Key
+        # ghalat / limit khatam / internet band par retry ka faida
+        # nahi — wahi friendly error foran dikhao.
+        if got_any or getattr(e, "http_code", None) != 404:
+            raise
+        first_error = e
+    try:
+        ids = _fetch_model_ids(provider, key)
+    except Exception:
+        ids = []
+    picked = _pick_free_model(provider, ids, avoid=model) if ids else None
+    if not picked or picked == model:
+        raise first_error
+    _remember_model(provider, picked)
+    for chunk in _stream_online_once(provider, picked, key, messages):
+        yield chunk
 
 
 def stream_reply(messages):
@@ -1108,16 +1258,23 @@ def test_api_key():
     if not provider:
         return {"error": model + " Pehle ⚙ Settings me key lagao."}
     label = ONLINE_PROVIDERS[provider]["label"]
-    req = urllib.request.Request(
-        ONLINE_PROVIDERS[provider]["models_url"],
-        headers={"Authorization": "Bearer " + key, "User-Agent": "SR-Assistant"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            r.read(2000)
-        return {"ok": True, "message": "✅ " + label + " key theek hai. "
-                "Ab sawal bhejo, jawab tez aayega (model: " + model + ")."}
+        ids = _fetch_model_ids(provider, key)
     except Exception as exc:
         return {"error": str(_online_error(provider, exc))}
+    if ids and model not in ids:
+        # Key theek hai lekin model catalogue me nahi — sahi free
+        # model khud chun kar save kar do, Shahid ko naam na dhundna pare.
+        picked = _pick_free_model(provider, ids, avoid=model)
+        if picked:
+            _remember_model(provider, picked)
+            return {"ok": True, "message": "✅ " + label + " key theek hai. "
+                    "Purana model (" + model + ") nahi mila, sahi free model "
+                    "khud chun liya hai: " + picked + ". Ab sawal bhejo."}
+        return {"error": label + " key theek hai, lekin model (" + model
+                + ") list me nahi mila. ⚙ Settings me model ka naam badlo."}
+    return {"ok": True, "message": "✅ " + label + " key theek hai. "
+            "Ab sawal bhejo, jawab tez aayega (model: " + model + ")."}
 
 
 def save_file(filename, content):

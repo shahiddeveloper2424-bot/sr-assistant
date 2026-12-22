@@ -1,5 +1,18 @@
 # SR Assistant — Changelog
 
+## v7 — 2026-12-22 (Bytez model fix)
+- Wajah: v6 ka default Bytez model Qwen/Qwen3-4B (docs ke example
+  wala naam) Shahid ke laptop par live "model nahi mila" (404) diya.
+- Naya default: Qwen/Qwen3-4B-Instruct-2507 (4B, free had ke andar).
+- Save shuda purana naam khud hat jata hai (migration), warna naya
+  default kabhi lagta hi nahi.
+- Model phir bhi na mile to key ki models list se sahi free model
+  (7B tak, Qwen instruct/coder ko tarjeeh) khud chun kar usi sawal
+  par dobara try; chuna hua naam save ho jata hai.
+- 🧪 Key Test ab model bhi check karta hai; naam ghalat ho to sahi
+  free model khud chun kar save kar deta hai.
+- Key ghalat / limit khatam par retry nahi, wahi friendly error.
+
 ## v6 — 2026-12-22 (API key option, online tez jawab)
 - Upar ⚙ Settings: mode (Auto / Online API / Ollama Offline),
   provider (Bytez / Gemini), model ka naam, API key.

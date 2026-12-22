@@ -1,4 +1,4 @@
-# SR Assistant v6 — Shahid ka apna AI assistant
+# SR Assistant v7 — Shahid ka apna AI assistant
 
 Sirf aap ke computer par chalega. Do raste hain: Ollama model aik dafa
 download ho jaye to internet ke baghair (offline) chalega, aur API key
@@ -34,7 +34,17 @@ kharcha nahi, free limit ke andar chalega.
 > to error nahi aayega — window bata degi ke pehle se chal raha hai,
 > browser me http://localhost:8765 khol lo.
 
-## v6 me naya kya hai — ⚙ API key (online tez jawab)
+## v7 me naya kya hai — 🔧 Bytez model fix
+
+Bytez ka purana model naam (`Qwen/Qwen3-4B`) live par nahi mila tha
+("model nahi mila" error). Ab naya default naam hai
+(`Qwen/Qwen3-4B-Instruct-2507`), purana save shuda naam khud hat
+jata hai, aur model phir bhi na mile to SR Assistant key ki models
+list se sahi free model khud chun kar dobara try karta hai — naam
+tumhe dhundna nahi parega. 🧪 Key Test bhi model check kar ke sahi
+naam khud save kar deta hai.
+
+## v6 me aaya tha — ⚙ API key (online tez jawab)
 
 Laptop par model slow hai to API key lagao, jawab internet par bane ga
 aur bohat tez aayega:
@@ -139,6 +149,7 @@ aur bohat tez aayega:
 - v3: code chalana aur test karna ✅
 - v4: 🔄 Update button (GitHub se naya version) ✅
 - v5: ✍️ streaming jawab, lafz ba lafz ✅
-- v6: ⚙ API key option (Bytez/Gemini), Ollama optional offline ✅ (aaj)
-- v7: yaad (projects aur pasand)
-- v8: bara software khud plan kar ke banana
+- v6: ⚙ API key option (Bytez/Gemini), Ollama optional offline ✅
+- v7: 🔧 Bytez model fix — model na mile to khud sahi free model ✅ (aaj)
+- v8: yaad (projects aur pasand)
+- v9: bara software khud plan kar ke banana
