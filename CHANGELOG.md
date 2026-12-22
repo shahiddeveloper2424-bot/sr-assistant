@@ -1,0 +1,44 @@
+# SR Assistant — Changelog
+
+## v4 — 2026-12-22 (Update button, GitHub)
+- Upar 🔄 Update button: GitHub (shahiddeveloper2424-bot/sr-assistant)
+  par VERSION.txt check, naya ho to confirm ke baad zip download.
+- Downloaded app.py pehle compile-check hota hai, ghalat code nahi lagta.
+- Purani files ka backup sr-backup/v<version>-<time> me; chat (localStorage)
+  aur sr-files mehfooz. Chalti hui START.bat ko hath nahi lagaya jata.
+- Internet na ho / update fail ho to friendly Roman Urdu error, crash nahi.
+- Update ke baad START.bat dobara chalana hai.
+
+## v3 — 2026-12-22 (code chalana / test karna)
+- Python code block ke neeche ▶ Code Chalao / Test Karo button.
+- Chalane se pehle confirm; code alag temporary folder me chalta hai,
+  10 second ki had, result/error wahin chat me (green/laal box).
+- Error par 🤖 Error Fix Karwao — code + error assistant ko bhej kar
+  theek code mangwata hai.
+- Hifazat: file/folder mitana, os.system/subprocess, internet
+  (socket/urllib/requests), ctypes, winreg, eval/exec wala code
+  chalaya nahi jata — friendly Roman Urdu message, crash kabhi nahi.
+- input() / library na milne / syntax ghalti par asaan Roman Urdu hint.
+- System prompt: Python code input() ke baghair, tayyar values ke sath,
+  taake ▶ se foran test ho sake.
+
+## v2 — 2026-12-21 (file likhna)
+- Har jawab ke neeche 📋 Copy aur 💾 Jawab File Me Save button.
+- Code block ke neeche ⬇ Code Save Karo — sirf code save hota hai,
+  naam zuban dekh kar tajweez hota hai (code.py / code.js / code.html).
+- Files `sr-files/` folder me save hoti hain (folder khud ban jata hai).
+- Purani file kabhi overwrite nahi hoti — naam takraye to `-2`, `-3` lag jata hai.
+- Ghalat naam / ajeeb extension (`.exe` waghera) par friendly Roman Urdu
+  error, crash kabhi nahi. Save ki had 500 KB.
+- START.bat dobara dabane par (pehle se chal raha ho) traceback ki jagah
+  saaf Roman Urdu message.
+- System prompt: file banane par pura code aik block me + Code Save ki hidayat.
+
+## v1 — 2026-12-21
+- Roman Urdu / English chat (Ollama, qwen2.5-coder:3b, offline).
+- VIP cream/purple UI, headings + numbering wala saaf jawab layout.
+- 🎙 Bol kar likhna (Urdu/English) aur jawab sunna (Sunna On/Band).
+  Bol kar likhne ke liye Chrome ko internet chahiye, chat offline hai.
+- 📎 File attach — code/text file 200 KB tak parh kar samjhana/fix karna.
+- Chat yaad (refresh par wapis) aur 🗑 Chat Saaf.
+- Ollama/model na ho to friendly Roman Urdu hidayat, crash nahi.
