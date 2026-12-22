@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """
-SR Assistant v7 — Shahid ka apna local AI assistant.
+SR Assistant v8 — Shahid ka apna local AI assistant.
 Sirf Python standard library. Koi pip install nahi.
 Web UI localhost:8765 par. Do raste hain:
   1) Ollama (localhost:11434) — offline, laptop ke andar, slow magar muft.
   2) Online API key (Bytez / Gemini) — internet par, tez, free limit ke sath.
 Auto mode me Ollama ho to offline, na ho to API key se online chalega.
-v7: Bytez model fix — purana default (Qwen/Qwen3-4B) live par nahi
-    mila, is liye naya default + model na mile to key ki models list
-    se sahi free model khud chun kar dobara try (khud theek ho jata hai).
+v8: Online API asal fix — Gemini ki nayi AQ. wali key OpenAI-wale
+    raste par reject hoti thi, is liye Gemini ab Google ke apne
+    native raste (x-goog-api-key) se chalti hai, naya model
+    gemini-3.8-flash. Bytez par model na mile to fallback models
+    aik aik kar ke khud try hote hain. Ghalat service ki key lag
+    jaye to saaf bata deta hai. Error me service ki asal wajah bhi.
+v7: Bytez model fix — model na mile to models list se sahi free
+    model khud chun kar dobara try.
 v6: ⚙ Settings screen — mode, provider, model aur API key (sirf is
     computer par sr-settings.json me; key chat/GitHub me kabhi nahi jati).
 v5: jawab lafz ba lafz (streaming) aata hai, pura jawab banne ka wait nahi.
@@ -29,7 +34,7 @@ import urllib.error
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "7"
+VERSION = "8"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.path.join(BASE_DIR, "sr-files")
 # Settings (mode/provider/model/API key) sirf is computer par is file me
@@ -68,8 +73,8 @@ HOST = "127.0.0.1"
 PORT = 8765
 OLLAMA = "http://localhost:11434"
 MODELS = ["qwen2.5-coder:3b", "llama3.2:3b"]
-# Online providers — dono OpenAI-compatible chat completions dete hain,
-# is liye aik hi code dono ke liye chalta hai, sirf address/model badalta hai.
+# Online providers — Bytez OpenAI-compatible hai; Gemini native
+# Google raste se chalti hai (nayi AQ. key ki wajah se, neeche dekho).
 ONLINE_PROVIDERS = {
     "bytez": {
         "label": "Bytez",
@@ -82,8 +87,8 @@ ONLINE_PROVIDERS = {
         # khud-chunne wala hissa key ki models list se sahi free
         # model chun kar dobara try karta hai.
         "default_model": "Qwen/Qwen3-4B-Instruct-2507",
-        "fallback_models": ["Qwen/Qwen3-4B-Instruct-2507",
-                            "Qwen/Qwen3-1.7B",
+        "fallback_models": ["Qwen/Qwen3-1.7B",
+                            "Qwen/Qwen3-4B-Instruct-2507",
                             "Qwen/Qwen2.5-3B-Instruct",
                             "Qwen/Qwen2.5-Coder-3B-Instruct",
                             "Qwen/Qwen3-4B"],
@@ -91,10 +96,22 @@ ONLINE_PROVIDERS = {
     },
     "gemini": {
         "label": "Gemini (Google)",
-        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "models_url": "https://generativelanguage.googleapis.com/v1beta/openai/models",
-        "default_model": "gemini-3.5-flash",
-        "key_help": "Google AI Studio (aistudio.google.com/apikey) se free key banao.",
+        # v8 ASAL FIX: May 2026 ke baad AI Studio ki nayi key "AQ."
+        # se shuru hoti hai (auth key). Ye key OpenAI-compatible
+        # raste (Authorization: Bearer) par reject ho jati hai
+        # (401 key qabool nahi) — is liye Gemini ko Google ke apne
+        # native raste se chalao: x-goog-api-key header +
+        # :streamGenerateContent?alt=sse. Purani AIza key bhi
+        # isi raste par chalti hai.
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse",
+        "models_url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+        # gemini-3.5-flash deprecated hai (3.6 par route hota hai);
+        # ab ka Flash gemini-3.8-flash hai.
+        "default_model": "gemini-3.8-flash",
+        "fallback_models": ["gemini-3.8-flash", "gemini-3.6-flash",
+                            "gemini-3.5-flash-lite",
+                            "gemini-3.1-flash-lite"],
+        "key_help": "Google AI Studio (aistudio.google.com/apikey) se free key banao. Nayi key AQ. se shuru hogi — key par click kar ke Copy key se poori key copy karo, adhoori (masked) wali nahi chalegi.",
     },
 }
 DEFAULT_SETTINGS = {"mode": "auto", "provider": "bytez",
@@ -248,8 +265,8 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <div id="model"></div></div>
   <div class="card"><h3>Ye kya hai</h3>
     <p>Tumhara apna assistant, sirf is computer par. Ollama ho to internet ke baghair chalega, API key lagao to online tez jawab milega.</p></div>
-  <div class="card"><h3>Naya v7 me</h3>
-    <p>🔧 <b>Bytez model fix</b> — purana model naam Bytez par nahi mila tha. Ab naya naam hai, aur model na mile to SR Assistant khud sahi free model chun kar dobara try karta hai.</p></div>
+  <div class="card"><h3>Naya v8 me</h3>
+    <p>🔧 <b>Online API fix</b> — Gemini ki nayi AQ. wali key ab chalegi (Google ke apne raste se), naya model gemini-3.8-flash hai. Bytez par model na mile to doosre models khud try ho jayenge. Ghalat service ki key lag jaye to saaf bata dega.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>⚙️ <b>API key option</b> — upar <b>Settings</b> me Bytez ya Gemini ki key lagao, jawab internet se tez aayega. Ollama ho to offline bhi chalega, na ho to online. Key sirf is computer par rehti hai.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
@@ -307,10 +324,10 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
   </select>
   <div class="note" id="keyHelp"></div>
   <label>Model ka naam</label>
-  <input type="text" id="setModel" autocomplete="off" spellcheck="false">
+  <input type="text" id="setModel" name="sr-model" autocomplete="off" spellcheck="false">
   <div class="note">Samajh na aaye to yehi rehne do. Model ghalat ho to error me pata chal jayega, yahan badal lena.</div>
   <label>API Key (sirf yahan lagao, chat me kabhi nahi)</label>
-  <input type="password" id="setKey" placeholder="Key yahan paste karo" autocomplete="off">
+  <input type="password" id="setKey" name="sr-api-key" placeholder="Key yahan paste karo" autocomplete="new-password" data-lpignore="true" spellcheck="false">
   <div id="keyState"></div>
   <div class="note">Key is computer ki <b>sr-settings.json</b> file me save hoti hai. Ye file kisi ko mat bhejna aur GitHub par mat dalna. Khali choro to purani key waisi hi rahegi.</div>
   <div class="sbtns">
@@ -845,6 +862,36 @@ def pick_model():
 # Key sirf sr-settings.json me rehti hai, browser ko kabhi wapis
 # nahi bheji jati — sirf "key lagi hai ya nahi" bataya jata hai.
 # ------------------------------------------------------------------
+def _clean_key(key):
+    """Paste ki hui key saaf karo: aas paas ke quote / Bearer hatao."""
+    k = str(key or "").strip().strip('"').strip("'").strip()
+    if k.lower().startswith("bearer "):
+        k = k[7:].strip()
+    return k
+
+
+def _key_format_problem(provider, key):
+    """Ghalat service ki key lagi ho to saaf wajah, warna None.
+
+    Gemini ki key AQ. (nayi) ya AIza (purani) se shuru hoti hai.
+    Bytez ki key aisi nahi hoti — agar Bytez wali jagah AQ./AIza
+    wali key hai to wo Gemini ki hai, aur ulta bhi.
+    """
+    if not key:
+        return None
+    google_like = key.startswith("AQ.") or key.startswith("AIza")
+    if provider == "gemini" and not google_like:
+        return ("Gemini wali jagah doosri service ki key lagi lagti hai — "
+                "Gemini ki key AQ. ya AIza se shuru hoti hai. Ya to "
+                "Provider Bytez chuno, ya Google AI Studio se Gemini "
+                "ki key lagao.")
+    if provider == "bytez" and google_like:
+        return ("Bytez wali jagah Gemini ki key lagi lagti hai (AQ./AIza "
+                "se shuru hoti hai). Ya to Provider Gemini chuno, ya "
+                "bytez.com/api se Bytez ki key lagao.")
+    return None
+
+
 def load_settings():
     s = {"mode": "auto", "provider": "bytez", "models": {}, "api_keys": {}}
     try:
@@ -866,6 +913,13 @@ def load_settings():
             # naya default lage — warna purana naam hi chalta rahega.
             if s["models"].get("bytez") == "Qwen/Qwen3-4B":
                 s["models"].pop("bytez", None)
+            # v8 migration: gemini-3.5-flash deprecated, 3.7 bhi
+            # route hota hai — save naam hatao, naya default lagega.
+            if s["models"].get("gemini") in ("gemini-3.5-flash",
+                                             "gemini-3.7-flash"):
+                s["models"].pop("gemini", None)
+            s["api_keys"] = {k: _clean_key(v)
+                             for k, v in s["api_keys"].items()}
     except Exception:
         pass  # file na ho / kharab ho to default settings, crash kabhi nahi
     return s
@@ -915,9 +969,12 @@ def update_settings(data):
     model = str(data.get("model") or "").strip()
     if len(model) > 120 or any(c in model for c in " \t\r\n<>\"'"):
         return None, "Model ka naam theek nahi lagta. Maslan: " + ONLINE_PROVIDERS[provider]["default_model"]
-    key = str(data.get("api_key") or "").strip()
+    key = _clean_key(data.get("api_key"))
     if key and (len(key) < 8 or len(key) > 300 or any(c.isspace() for c in key)):
         return None, "API key theek nahi lagti — poori key copy kar ke paste karo, beech me space na ho."
+    problem = _key_format_problem(provider, key)
+    if problem:
+        return None, problem
     s["mode"] = mode
     s["provider"] = provider
     if model:
@@ -937,6 +994,9 @@ def online_target(s):
     key = s["api_keys"].get(provider, "")
     if not key:
         return None, ONLINE_PROVIDERS[provider]["label"] + " ki API key nahi lagi.", None
+    problem = _key_format_problem(provider, key)
+    if problem:
+        return None, problem, None
     model = s["models"].get(provider) or ONLINE_PROVIDERS[provider]["default_model"]
     return provider, model, key
 
@@ -1036,9 +1096,16 @@ def _model_ids(payload):
         if isinstance(row, str):
             ids.append(row)
         elif isinstance(row, dict):
+            methods = row.get("supportedGenerationMethods")
+            if isinstance(methods, list) and methods and \
+                    "generateContent" not in methods:
+                continue  # Gemini native list: sirf chat wale model
             for key in ("id", "modelId", "model_id", "name"):
                 if isinstance(row.get(key), str) and row[key].strip():
-                    ids.append(row[key].strip())
+                    mid = row[key].strip()
+                    if mid.startswith("models/"):
+                        mid = mid[len("models/"):]
+                    ids.append(mid)
                     break
     return ids
 
@@ -1054,6 +1121,26 @@ def _pick_free_model(provider, ids, avoid=""):
     for want in ONLINE_PROVIDERS[provider].get("fallback_models", []):
         if want in ids and want != avoid:
             return want
+    if provider == "gemini":
+        bad_g = ("embedding", "image", "audio", "tts", "live",
+                 "video", "veo", "imagen", "aqa", "vision")
+        best_g, best_gs = None, -1
+        for mid in ids:
+            low = mid.lower()
+            if mid == avoid or "gemini" not in low or \
+                    any(b in low for b in bad_g):
+                continue
+            score = 0
+            if "flash" in low:
+                score += 40
+            if "lite" in low:
+                score -= 5
+            ver = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+            if ver:
+                score += float(ver.group(1)) * 10
+            if score > best_gs:
+                best_g, best_gs = mid, score
+        return best_g
     bad = ("base", "thinking", "-vl", "vision", "audio", "embed",
            "rerank", "whisper", "tts", "image", "guard")
     best, best_score = None, -1
@@ -1061,6 +1148,9 @@ def _pick_free_model(provider, ids, avoid=""):
         low = mid.lower()
         if mid == avoid or any(b in low for b in bad):
             continue
+        if low.startswith(("openai/", "anthropic/", "google/",
+                           "mistral/", "cohere/")):
+            continue  # closed model: paid / alag provider-key chahiye
         size = re.search(r"(\d+(?:\.\d+)?)\s*b(?:\b|[-_/])", low)
         if size and float(size.group(1)) > 7:
             continue  # free plan ki had se bara
@@ -1080,14 +1170,34 @@ def _pick_free_model(provider, ids, avoid=""):
     return best
 
 
+def _auth_headers(provider, key):
+    """Har service ka apna key header.
+
+    Bytez: Authorization: Bearer. Gemini native: x-goog-api-key
+    (nayi AQ. key Bearer wale raste par reject hoti hai).
+    """
+    if provider == "gemini":
+        return {"x-goog-api-key": key, "User-Agent": "SR-Assistant"}
+    return {"Authorization": "Bearer " + key,
+            "User-Agent": "SR-Assistant"}
+
+
 def _fetch_model_ids(provider, key):
     req = urllib.request.Request(
         ONLINE_PROVIDERS[provider]["models_url"],
-        headers={"Authorization": "Bearer " + key,
-                 "User-Agent": "SR-Assistant"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return _model_ids(json.loads(r.read(2 * 1024 * 1024).decode(
-            "utf-8", "replace")))
+        headers=_auth_headers(provider, key))
+    with urllib.request.urlopen(req, timeout=60) as r:
+        # Bytez ki list bohat bari ho sakti hai (lakhon model) —
+        # 32 MB tak parho. JSON adhoora reh jaye to bhi naamon ko
+        # text se nikaal lo, khali list par haar mat mano.
+        raw = r.read(32 * 1024 * 1024).decode("utf-8", "replace")
+    try:
+        return _model_ids(json.loads(raw))
+    except Exception:
+        ids = re.findall(r'"id"\s*:\s*"([^"]+)"', raw)
+        ids += [m[len("models/"):] for m in
+                re.findall(r'"name"\s*:\s*"(models/[^"]+)"', raw)]
+        return ids
 
 
 def _remember_model(provider, model):
@@ -1100,48 +1210,122 @@ def _remember_model(provider, model):
         pass  # save na ho to bhi jawab rukna nahi chahiye
 
 
-def _online_error(provider, exc):
+def _error_detail(exc, key=""):
+    """Service ke jawab se asal wajah ki choti si line nikalo.
+
+    Key kabhi wapis na dikhao — jawab me aa bhi jaye to hata do.
+    """
+    try:
+        raw = exc.read(65536).decode("utf-8", "replace")
+    except Exception:
+        return ""
+    detail = ""
+    try:
+        data = json.loads(raw)
+        err = data.get("error") if isinstance(data, dict) else None
+        if isinstance(err, dict):
+            detail = str(err.get("message") or err.get("status") or "")
+            details = err.get("details")
+            if isinstance(details, list):
+                for d in details:
+                    if isinstance(d, dict) and d.get("reason"):
+                        detail += " (" + str(d["reason"]) + ")"
+                        break
+        elif isinstance(err, str):
+            detail = err
+        elif isinstance(data, dict):
+            detail = str(data.get("message") or data.get("detail") or "")
+    except Exception:
+        detail = raw.strip()
+    detail = re.sub(r"\s+", " ", detail).strip()[:220]
+    if key and key in detail:
+        detail = detail.replace(key, "***")
+    return detail
+
+
+def _online_error(provider, exc, key=""):
     label = ONLINE_PROVIDERS[provider]["label"]
     if isinstance(exc, urllib.error.HTTPError):
         code = exc.code
-        err = _online_http_error(provider, code)
+        detail = _error_detail(exc, key)
+        err = _online_http_error(provider, code, detail)
         err.http_code = code  # retry wala hissa sirf 404 par chalega
+        low = detail.lower()
+        if "model" in low and ("not found" in low or
+                               "does not exist" in low or
+                               "not supported" in low or
+                               "unknown model" in low):
+            err.http_code = 404  # model badal kar retry ho sakta hai
         return err
     return EngineError(label + " tak internet nahi pahuncha. Internet check karo, "
                        "ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
 
 
-def _online_http_error(provider, code):
+def _online_http_error(provider, code, detail=""):
     label = ONLINE_PROVIDERS[provider]["label"]
-    if code in (401, 403):
-        return EngineError(label + " ne key qabool nahi ki. ⚙ Settings me key dobara "
-                           "copy kar ke lagao — poori key ho, space na ho.")
+    why = (" Asal wajah: " + detail) if detail else ""
+    low = detail.lower()
+    if code in (401, 403) or "api_key_invalid" in low or \
+            "api key not valid" in low:
+        extra = ""
+        if provider == "gemini":
+            extra = (" Nayi key AQ. se shuru hoti hai aur poori (53 "
+                     "harf) copy karni hai — adhoori masked wali nahi "
+                     "chalegi. Nayi key ko chalne me 1 minute bhi lag "
+                     "sakta hai.")
+        return EngineError(label + " ne key qabool nahi ki (error %d). "
+                           "⚙ Settings me key dobara copy kar ke lagao — "
+                           "poori key ho, space na ho.%s%s"
+                           % (code, extra, why))
     if code == 429:
         return EngineError(label + " ki free limit khatam ho gayi hai. Thodi dair baad "
-                           "try karo, ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
+                           "try karo, ya ⚙ Settings me Auto/Ollama chuno — offline chalega." + why)
     if code == 404:
-        return EngineError(label + " par ye model nahi mila, aur models list se "
-                           "doosra free model bhi nahi mila. ⚙ Settings me "
+        return EngineError(label + " par ye model nahi mila, aur doosra "
+                           "free model bhi nahi mila. ⚙ Settings me "
                            "🧪 Key Test dabao, ya model ka naam badal kar dekho: "
-                           + ONLINE_PROVIDERS[provider]["default_model"])
+                           + ONLINE_PROVIDERS[provider]["default_model"] + why)
     return EngineError(label + " se jawab nahi aaya (error %d). Thodi dair baad "
-                       "dobara try karo." % code)
+                       "dobara try karo.%s" % (code, why))
+
+
+def _gemini_payload(messages):
+    """Gemini native body: systemInstruction + contents/parts."""
+    contents = []
+    for m in _clean_messages(messages)[1:]:  # pehla system hai
+        role = "model" if m["role"] == "assistant" else "user"
+        contents.append({"role": role,
+                         "parts": [{"text": m["content"]}]})
+    if not contents:
+        contents = [{"role": "user", "parts": [{"text": "Assalam-o-Alaikum"}]}]
+    return json.dumps({
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.7,
+                             "maxOutputTokens": 4096},
+    }).encode("utf-8")
 
 
 def _stream_online_once(provider, model, key, messages):
-    """Bytez/Gemini se lafz ba lafz tukre do (OpenAI-compatible SSE).
+    """Online jawab lafz ba lafz (SSE tukre).
 
-    Server har tukra 'data: {...}' line me bhejta hai, aakhir me
-    'data: [DONE]'. Key sirf Authorization header me jati hai,
-    kabhi screen/log me nahi aati.
+    Bytez: OpenAI-compatible /chat/completions, Bearer key.
+    Gemini: Google native :streamGenerateContent?alt=sse,
+    x-goog-api-key header — nayi AQ. key sirf isi raste chalti hai.
+    Key kabhi screen/log me nahi aati.
     """
-    payload = json.dumps({"model": model, "stream": True,
-                          "messages": _clean_messages(messages)}).encode("utf-8")
-    req = urllib.request.Request(
-        ONLINE_PROVIDERS[provider]["url"], data=payload,
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + key,
-                 "User-Agent": "SR-Assistant"})
+    if provider == "gemini":
+        url = ONLINE_PROVIDERS[provider]["url"].format(model=model)
+        payload = _gemini_payload(messages)
+    else:
+        url = ONLINE_PROVIDERS[provider]["url"]
+        payload = json.dumps({"model": model, "stream": True,
+                              "max_tokens": 2048,
+                              "messages": _clean_messages(messages)}
+                             ).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    headers.update(_auth_headers(provider, key))
+    req = urllib.request.Request(url, data=payload, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             for raw in r:
@@ -1155,59 +1339,99 @@ def _stream_online_once(provider, model, key, messages):
                     out = json.loads(data)
                 except Exception:
                     continue
-                if isinstance(out, dict) and out.get("error"):
+                if not isinstance(out, dict):
+                    continue
+                if out.get("error"):
                     err = out["error"]
                     text = err.get("message") if isinstance(err, dict) else str(err)
+                    if key and key in str(text):
+                        text = str(text).replace(key, "***")
                     e = EngineError(ONLINE_PROVIDERS[provider]["label"]
                                     + " se jawab nahi aaya: " + str(text)[:300])
-                    if "model" in str(text).lower() and (
-                            "not found" in str(text).lower()
-                            or "does not exist" in str(text).lower()):
+                    low = str(text).lower()
+                    if "model" in low and ("not found" in low or
+                                           "does not exist" in low or
+                                           "not supported" in low):
                         e.http_code = 404  # khud model badal kar retry ho
                     raise e
-                choices = out.get("choices") or []
-                if choices:
-                    delta = choices[0].get("delta") or {}
-                    chunk = delta.get("content") or ""
-                    if chunk:
-                        yield chunk
+                if provider == "gemini":
+                    for cand in out.get("candidates") or []:
+                        parts = ((cand.get("content") or {})
+                                 .get("parts") or [])
+                        for part in parts:
+                            if isinstance(part, dict) and part.get("text"):
+                                yield part["text"]
+                else:
+                    choices = out.get("choices") or []
+                    if choices:
+                        delta = choices[0].get("delta") or {}
+                        chunk = delta.get("content") or ""
+                        if chunk:
+                            yield chunk
     except EngineError:
         raise
     except Exception as exc:
-        raise _online_error(provider, exc)
+        raise _online_error(provider, exc, key)
 
 
 def stream_online(provider, model, key, messages):
-    """Online jawab; model na mile (404) to khud theek kar ke retry.
+    """Online jawab; model na mile to khud theek kar ke retry.
 
-    Catalogue badal jaye to aik naam par atke rehne ki jagah key ki
-    models list mangwao, sahi free model chuno, save karo, aur usi
-    sawal ka jawab us model se do. Jawab shuru ho chuka ho to retry
-    nahi (aadha jawab dobara nahi aayega).
+    Pehle chuna hua model, phir fallback models aik aik kar ke,
+    phir key ki models list se sahi free model. Jo model jawab
+    de de wahi save ho jata hai. Jawab shuru ho chuka ho to retry
+    nahi (aadha jawab dobara nahi aayega). Key ghalat / limit
+    khatam par retry nahi — wahi friendly error foran.
     """
-    got_any = False
-    try:
-        for chunk in _stream_online_once(provider, model, key, messages):
-            got_any = True
-            yield chunk
-        return
-    except EngineError as e:
-        # Sirf "model nahi mila" (404) par khud theek karo. Key
-        # ghalat / limit khatam / internet band par retry ka faida
-        # nahi — wahi friendly error foran dikhao.
-        if got_any or getattr(e, "http_code", None) != 404:
-            raise
-        first_error = e
+    candidates = [model]
+    for fb in ONLINE_PROVIDERS[provider].get("fallback_models", []):
+        if fb not in candidates:
+            candidates.append(fb)
+    last_error = None
+    tried = set()
+    for cand in candidates:
+        tried.add(cand)
+        got_any = False
+        try:
+            for chunk in _stream_online_once(provider, cand, key, messages):
+                if not got_any and cand != model:
+                    _remember_model(provider, cand)
+                got_any = True
+                yield chunk
+        except EngineError as e:
+            if got_any or getattr(e, "http_code", None) != 404:
+                raise
+            last_error = e
+            continue
+        if got_any:
+            return
+        # Khali jawab, error bhi nahi — agla model try karo.
+        last_error = EngineError(
+            ONLINE_PROVIDERS[provider]["label"]
+            + " se khali jawab aaya (model: " + cand + ").")
+    # Fallback bhi na chale to models list se chun kar aik try.
     try:
         ids = _fetch_model_ids(provider, key)
     except Exception:
         ids = []
-    picked = _pick_free_model(provider, ids, avoid=model) if ids else None
-    if not picked or picked == model:
-        raise first_error
-    _remember_model(provider, picked)
+    picked = None
+    for avoid in list(tried) + [""]:
+        picked = _pick_free_model(provider, ids, avoid=avoid) if ids else None
+        if picked and picked not in tried:
+            break
+        picked = None
+    if not picked:
+        raise last_error or EngineError(
+            ONLINE_PROVIDERS[provider]["label"] + " se jawab nahi aaya.")
+    got_any = False
     for chunk in _stream_online_once(provider, picked, key, messages):
+        if not got_any:
+            _remember_model(provider, picked)
+        got_any = True
         yield chunk
+    if not got_any:
+        raise last_error or EngineError(
+            ONLINE_PROVIDERS[provider]["label"] + " se khali jawab aaya.")
 
 
 def stream_reply(messages):
@@ -1261,7 +1485,7 @@ def test_api_key():
     try:
         ids = _fetch_model_ids(provider, key)
     except Exception as exc:
-        return {"error": str(_online_error(provider, exc))}
+        return {"error": str(_online_error(provider, exc, key))}
     if ids and model not in ids:
         # Key theek hai lekin model catalogue me nahi — sahi free
         # model khud chun kar save kar do, Shahid ko naam na dhundna pare.

@@ -1,5 +1,27 @@
 # SR Assistant — Changelog
 
+## v8 — 2026-12-23 (Online API asal fix: Bytez + Gemini)
+- Asal wajah Gemini: May 2026 ke baad AI Studio ki nayi key AQ. se
+  shuru hoti hai (auth key) aur OpenAI-compatible raste
+  (Authorization: Bearer) par reject hoti hai — Shahid ko "key
+  qabool nahi ki" aaya. Fix: Gemini ab Google native raste se
+  chalti hai (x-goog-api-key + :streamGenerateContent?alt=sse),
+  purani AIza key bhi isi par chalti hai.
+- Gemini model: gemini-3.5-flash deprecated tha, naya default
+  gemini-3.8-flash; fallback 3.6 / 3.5-flash-lite / 3.1-flash-lite.
+  Save shuda purana naam khud hat jata hai.
+- Bytez: model na mile (404) to fallback models aik aik kar ke
+  khud try, phir models list se sahi free model; jo jawab de wahi
+  save. Models list 32 MB tak parhi jati hai aur adhoori JSON se
+  bhi naam nikaal liye jate hain (Bytez list bohat bari hai).
+- Ghalat service ki key (Bytez ki Gemini me / Gemini ki Bytez me)
+  save hi nahi hoti — saaf Roman Urdu wajah milti hai. Paste me
+  quote/Bearer lag jaye to khud saaf ho jata hai.
+- Error message me service ki asal wajah (HTTP code + detail)
+  bhi aati hai; key kabhi message me nahi aati.
+- Settings key box par browser ka password-save popup rokne ke
+  liye autocomplete=new-password.
+
 ## v7 — 2026-12-22 (Bytez model fix)
 - Wajah: v6 ka default Bytez model Qwen/Qwen3-4B (docs ke example
   wala naam) Shahid ke laptop par live "model nahi mila" (404) diya.

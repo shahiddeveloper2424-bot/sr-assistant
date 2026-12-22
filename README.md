@@ -1,4 +1,4 @@
-# SR Assistant v7 — Shahid ka apna AI assistant
+# SR Assistant v8 — Shahid ka apna AI assistant
 
 Sirf aap ke computer par chalega. Do raste hain: Ollama model aik dafa
 download ho jaye to internet ke baghair (offline) chalega, aur API key
@@ -34,7 +34,25 @@ kharcha nahi, free limit ke andar chalega.
 > to error nahi aayega — window bata degi ke pehle se chal raha hai,
 > browser me http://localhost:8765 khol lo.
 
-## v7 me naya kya hai — 🔧 Bytez model fix
+## v8 me naya kya hai — 🔧 Online API asal fix (Bytez + Gemini)
+
+Dono online raste error de rahe thay, wajah ye nikli:
+
+- **Gemini:** May 2026 ke baad Google AI Studio ki nayi key `AQ.` se
+  shuru hoti hai. Ye key OpenAI-wale raste par reject ho jati thi
+  ("key qabool nahi ki"). Ab Gemini Google ke apne native raste se
+  chalti hai (`x-goog-api-key` header), aur model bhi naya hai:
+  `gemini-3.8-flash` (purana `gemini-3.5-flash` deprecated tha).
+  Key lagate waqt key par click kar ke **Copy key** se poori key
+  copy karo — adhoori masked wali nahi chalegi. Nayi key ko chalne
+  me 1 minute lag sakta hai.
+- **Bytez:** model na mile to ab fallback models aik aik kar ke khud
+  try hote hain, phir models list se sahi free model chuna jata hai.
+- **Ghalat service ki key** lag jaye (Bytez ki key Gemini me ya ulta)
+  to SR Assistant saaf bata deta hai, ghumata nahi.
+- Error aaye to service ki **asal wajah** bhi message me likhi aati hai.
+
+## v7 me aaya tha — 🔧 Bytez model fix
 
 Bytez ka purana model naam (`Qwen/Qwen3-4B`) live par nahi mila tha
 ("model nahi mila" error). Ab naya default naam hai
@@ -150,6 +168,7 @@ aur bohat tez aayega:
 - v4: 🔄 Update button (GitHub se naya version) ✅
 - v5: ✍️ streaming jawab, lafz ba lafz ✅
 - v6: ⚙ API key option (Bytez/Gemini), Ollama optional offline ✅
-- v7: 🔧 Bytez model fix — model na mile to khud sahi free model ✅ (aaj)
-- v8: yaad (projects aur pasand)
-- v9: bara software khud plan kar ke banana
+- v7: 🔧 Bytez model fix — model na mile to khud sahi free model ✅
+- v8: 🔧 Online API asal fix — Gemini AQ. key native raste se, Bytez fallback models ✅ (aaj)
+- v9: yaad (projects aur pasand)
+- v10: bara software khud plan kar ke banana
