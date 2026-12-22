@@ -1,5 +1,17 @@
 # SR Assistant — Changelog
 
+## v6 — 2026-12-22 (API key option, online tez jawab)
+- Upar ⚙ Settings: mode (Auto / Online API / Ollama Offline),
+  provider (Bytez / Gemini), model ka naam, API key.
+- Auto: Ollama ho to offline, na ho to API key se online.
+  Aik rasta jawab shuru hone se pehle band ho to doosra khud chal jata hai.
+- Online jawab bhi lafz ba lafz (streaming) aata hai.
+- Key sirf is computer par sr-settings.json me save hoti hai;
+  browser ko wapis kabhi nahi bheji jati, .gitignore me hai,
+  Update me overwrite nahi hoti. Key chat me kabhi mat bhejna.
+- 🧪 Key Test button; ghalat key / limit khatam / model na mile /
+  internet band — sab par friendly Roman Urdu message, crash nahi.
+
 ## v5 — 2026-12-22 (streaming jawab, lafz ba lafz)
 - Jawab ab pura ban kar aik sath nahi aata — lafz ba lafz samne
   aata jata hai (streaming), pehla lafz foran nazar aata hai.

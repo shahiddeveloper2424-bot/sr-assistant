@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """
-SR Assistant v5 — Shahid ka apna local AI assistant.
+SR Assistant v6 — Shahid ka apna local AI assistant.
 Sirf Python standard library. Koi pip install nahi.
-Ollama (localhost:11434) se chat, web UI localhost:8765 par.
+Web UI localhost:8765 par. Do raste hain:
+  1) Ollama (localhost:11434) — offline, laptop ke andar, slow magar muft.
+  2) Online API key (Bytez / Gemini) — internet par, tez, free limit ke sath.
+Auto mode me Ollama ho to offline, na ho to API key se online chalega.
+v6: ⚙ Settings screen — mode, provider, model aur API key (sirf is
+    computer par sr-settings.json me; key chat/GitHub me kabhi nahi jati).
 v5: jawab lafz ba lafz (streaming) aata hai, pura jawab banne ka wait nahi.
 v4: GitHub se aik click Update (naya version download).
 v3: Python code ko wahin chat me chala kar test karna (▶ Code Chalao).
@@ -21,9 +26,13 @@ import urllib.error
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "5"
+VERSION = "6"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.path.join(BASE_DIR, "sr-files")
+# Settings (mode/provider/model/API key) sirf is computer par is file me
+# rehti hain. Ye file Update me kabhi overwrite nahi hoti aur .gitignore
+# me hai taake GitHub par kabhi na jaye — key sirf Shahid ke laptop par.
+SETTINGS_FILE = os.path.join(BASE_DIR, "sr-settings.json")
 SAVE_EXTS = {".txt", ".md", ".py", ".js", ".jsx", ".html", ".htm", ".css",
              ".json", ".java", ".c", ".cpp", ".h", ".cs", ".php", ".sql",
              ".csv", ".bat", ".xml", ".yml", ".yaml"}
@@ -34,7 +43,7 @@ MAX_RUN_OUTPUT = 20000      # result ke zyada se zyada haroof
 GITHUB_REPO = "shahiddeveloper2424-bot/sr-assistant"
 UPDATE_VERSION_URL = "https://raw.githubusercontent.com/" + GITHUB_REPO + "/main/VERSION.txt"
 UPDATE_ZIP_URL = "https://github.com/" + GITHUB_REPO + "/archive/refs/heads/main.zip"
-UPDATE_FILES = ["app.py", "README.md", "CHANGELOG.md", "VERSION.txt", "START.bat"]
+UPDATE_FILES = ["app.py", "README.md", "CHANGELOG.md", "VERSION.txt", "START.bat", ".gitignore"]
 MAX_UPDATE_BYTES = 10 * 1024 * 1024
 # Hifazat: ye cheezen code me hon to chalaya nahi jayega.
 BLOCKED_RUN = [
@@ -56,6 +65,29 @@ HOST = "127.0.0.1"
 PORT = 8765
 OLLAMA = "http://localhost:11434"
 MODELS = ["qwen2.5-coder:3b", "llama3.2:3b"]
+# Online providers — dono OpenAI-compatible chat completions dete hain,
+# is liye aik hi code dono ke liye chalta hai, sirf address/model badalta hai.
+ONLINE_PROVIDERS = {
+    "bytez": {
+        "label": "Bytez",
+        "url": "https://api.bytez.com/models/v2/openai/v1/chat/completions",
+        "models_url": "https://api.bytez.com/models/v2/openai/v1/models",
+        "default_model": "Qwen/Qwen3-4B",
+        "key_help": "bytez.com par account banao, phir bytez.com/api se key copy karo.",
+    },
+    "gemini": {
+        "label": "Gemini (Google)",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "models_url": "https://generativelanguage.googleapis.com/v1beta/openai/models",
+        "default_model": "gemini-3.5-flash",
+        "key_help": "Google AI Studio (aistudio.google.com/apikey) se free key banao.",
+    },
+}
+DEFAULT_SETTINGS = {"mode": "auto", "provider": "bytez",
+                    "models": {}, "api_keys": {}}
+# mode: "auto" = Ollama ho to offline, na ho to online API
+#       "online" = hamesha API key se tez jawab
+#       "ollama" = hamesha offline, internet bilkul nahi
 
 SYSTEM = (
     "Tum SR Assistant ho, Shahid Raza ka apna local AI assistant. "
@@ -87,7 +119,7 @@ PAGE = """<!doctype html>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:'Segoe UI',system-ui,Arial,sans-serif;background:#fffaf0;color:#2e2440;height:100vh;display:flex;overflow:hidden}
-aside{width:270px;flex:0 0 270px;background:linear-gradient(180deg,#f6ecd9,#efe0c6);border-right:1px solid #e6d7ba;padding:26px 20px;display:flex;flex-direction:column;gap:22px}
+aside{width:270px;flex:0 0 270px;background:linear-gradient(180deg,#f6ecd9,#efe0c6);border-right:1px solid #e6d7ba;padding:26px 20px;display:flex;flex-direction:column;gap:18px;overflow-y:auto}
 .logo{display:flex;align-items:center;gap:14px}
 .badge{width:56px;height:56px;border-radius:16px;background:linear-gradient(145deg,#8b5cf6,#6d28d9);border:2px solid #c4b5fd;color:#fff;font-size:24px;font-weight:900;display:flex;align-items:center;justify-content:center;letter-spacing:1px;box-shadow:0 8px 22px rgba(109,40,217,.28)}
 .logo h1{margin:0;font-size:21px;color:#2e2440;line-height:1.15}
@@ -169,6 +201,22 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
 .runout.ok .rt{color:#166534}.runout.bad .rt{color:#991b1b}
 .runout pre{background:transparent!important;color:#33264d!important;padding:0!important;margin:0 0 4px!important;white-space:pre-wrap!important;word-break:break-word;font-size:13px;line-height:1.55;font-family:Consolas,monospace;max-height:320px;overflow-y:auto}
 .runout .hint2{font-size:13px;line-height:1.55;color:#7f1d1d;margin:6px 0 8px}
+#settingsModal{display:none;position:fixed;inset:0;background:rgba(46,36,64,.45);z-index:60;align-items:center;justify-content:center;padding:18px}
+#settingsModal.open{display:flex}
+.sbox{background:#fff;border:1px solid #e3d5f5;border-radius:20px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:24px 26px;box-shadow:0 24px 60px rgba(46,36,64,.35)}
+.sbox h2{margin:0 0 4px;font-size:20px;color:#2e2440}
+.sbox .sub{margin:0 0 18px;font-size:13.5px;color:#8a7aa8;line-height:1.55}
+.sbox label{display:block;font-weight:800;font-size:13.5px;color:#4c1d95;margin:16px 0 7px}
+.sbox select,.sbox input[type=text],.sbox input[type=password]{width:100%;padding:12px 14px;border:1.5px solid #d8c8f7;border-radius:12px;font-size:15px;font-family:inherit;background:#fffaf0;color:#2e2440;outline:0}
+.sbox select:focus,.sbox input:focus{border-color:#7c3aed;background:#fff}
+.sbox .note{font-size:12.5px;color:#8a7aa8;line-height:1.6;margin-top:7px}
+.sbox .note a{color:#6d28d9;font-weight:700}
+.sbtns{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}
+.sbtns button{padding:11px 20px;font-size:14px}
+.sbtns .ghost{background:#f3eaff;color:#6d28d9;border:1.5px solid #d8c8f7}
+.sbtns .danger{background:#fef2f2;color:#991b1b;border:1.5px solid #fecaca}
+#keyState{font-size:13px;font-weight:800;margin-top:8px}
+#keyState.ok{color:#166534}#keyState.no{color:#991b1b}
 #toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(16px);background:#2e2440;color:#fff;font-weight:700;font-size:14px;padding:13px 22px;border-radius:14px;box-shadow:0 14px 34px rgba(46,36,64,.35);opacity:0;pointer-events:none;transition:all .25s;max-width:min(92vw,560px);text-align:center;z-index:50}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #toast.bad{background:#7f1d1d}
@@ -185,25 +233,28 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <div class="status"><span class="dot" id="dot"></span><span id="status">Check kar raha hun…</span></div>
     <div id="model"></div></div>
   <div class="card"><h3>Ye kya hai</h3>
-    <p>Tumhara apna assistant, sirf is computer par. Internet ke baghair chalega, koi credits nahi, data bhi tumhare pas.</p></div>
-  <div class="card"><h3>Naya v5 me</h3>
-    <p>✍️ <b>Lafz ba lafz jawab</b> — jawab bante hi samne aata jayega, pura jawab banne ka wait nahi karna parega. Beech me rokna ho to <b>⏹ Ruko</b> dabao.</p></div>
+    <p>Tumhara apna assistant, sirf is computer par. Ollama ho to internet ke baghair chalega, API key lagao to online tez jawab milega.</p></div>
+  <div class="card"><h3>Naya v6 me</h3>
+    <p>⚙️ <b>API key option</b> — upar <b>Settings</b> me Bytez ya Gemini ki key lagao, jawab internet se tez aayega. Ollama ho to offline bhi chalega, na ho to online. Key sirf is computer par rehti hai.</p></div>
+  <div class="card"><h3>Pehle se hai</h3>
+    <p>✍️ <b>Lafz ba lafz jawab</b> — jawab bante hi samne aata jayega. Beech me rokna ho to <b>⏹ Ruko</b> dabao.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>🔄 <b>Update</b> — upar wala button dabao, naya version GitHub se khud download ho jayega.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>▶ <b>Code Chalao</b> — Python code ke neeche button dabao, code wahin chal kar result dikha dega. Error aaye to aik click par fix bhi karwa sakte ho.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>💾 <b>File Save</b> — code ya jawab asal file ban kar <b>sr-files</b> folder me save hota hai. Purani file kabhi mit-ti nahi.</p></div>
-  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 5 • Local • Offline</div>
+  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 6 • Local • Offline + Online</div>
 </aside>
 <main>
   <header>
     <div><h2>Assalam-o-Alaikum, Shahid</h2><p>Roman Urdu ya English me likho, main jawab dunga</p></div>
     <button class="vbtn" id="langBtn" type="button" title="Bolne ki zuban">🎙 Urdu</button>
     <button class="vbtn" id="spkBtn" type="button" title="Jawab sunna on/off">🔇 Sunna: Band</button>
+    <button class="vbtn" id="settingsBtn" type="button" title="API key aur mode ki settings">⚙ Settings</button>
     <button class="vbtn" id="updateBtn" type="button" title="GitHub se naya version check karo">🔄 Update</button>
     <button class="vbtn" id="clearBtn" type="button" title="Chat saaf karo">🗑 Chat Saaf</button>
-    <span class="pill">● OFFLINE • LOCAL</span>
+    <span class="pill" id="modePill">● LOCAL</span>
   </header>
   <div id="chat"></div>
   <div id="chips">
@@ -223,6 +274,36 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <button id="send" type="submit">Bhejo ➤</button>
   </div><div class="hint">Enter dabao bhejne ke liye • 🎙 bolo • 📎 file attach kar ke code samjhao/fix karwao • ▶ Python code ke neeche se code chala kar test karo • 💾 file save karo • Chat yaad rehti hai</div></form>
 </main>
+<div id="settingsModal"><div class="sbox">
+  <h2>⚙ Settings — API Key</h2>
+  <p class="sub">API key lagao to jawab internet se <b>tez</b> aayega. Ollama ho to offline bhi chalega.
+  Key sirf is computer par save hoti hai — chat me ya kisi ko kabhi mat bhejna.</p>
+  <label>Jawab kahan se aaye? (Mode)</label>
+  <select id="setMode">
+    <option value="auto">Auto — Ollama ho to offline, na ho to online API</option>
+    <option value="online">Online API — hamesha tez jawab (internet lazmi)</option>
+    <option value="ollama">Ollama Offline — hamesha laptop ke andar, internet nahi</option>
+  </select>
+  <label>Online service (Provider)</label>
+  <select id="setProvider">
+    <option value="bytez">Bytez — aik key, bohat sare models</option>
+    <option value="gemini">Gemini (Google) — free key, tez</option>
+  </select>
+  <div class="note" id="keyHelp"></div>
+  <label>Model ka naam</label>
+  <input type="text" id="setModel" autocomplete="off" spellcheck="false">
+  <div class="note">Samajh na aaye to yehi rehne do. Model ghalat ho to error me pata chal jayega, yahan badal lena.</div>
+  <label>API Key (sirf yahan lagao, chat me kabhi nahi)</label>
+  <input type="password" id="setKey" placeholder="Key yahan paste karo" autocomplete="off">
+  <div id="keyState"></div>
+  <div class="note">Key is computer ki <b>sr-settings.json</b> file me save hoti hai. Ye file kisi ko mat bhejna aur GitHub par mat dalna. Khali choro to purani key waisi hi rahegi.</div>
+  <div class="sbtns">
+    <button id="setSave" type="button">💾 Save Karo</button>
+    <button id="setTest" type="button" class="ghost">🧪 Key Test Karo</button>
+    <button id="setDelete" type="button" class="danger">🗑 Key Hatao</button>
+    <button id="setClose" type="button" class="ghost">Band Karo</button>
+  </div>
+</div></div>
 <div id="toast"></div>
 <script>
 const chat=document.getElementById('chat'),statusEl=document.getElementById('status'),
@@ -409,14 +490,25 @@ function restoreChat(){
     }else if(m.role==='assistant')add(m.content,'bot');
   }
 }
-fetch('/api/status').then(r=>r.json()).then(s=>{
-  statusEl.textContent=s.ok?'Online — tayyar hai':'Ollama nahi mila';
-  dot.className='dot '+(s.ok?'ok':'bad');
-  modelEl.textContent=s.ok?('Model: '+s.model):s.message;
-  restoreChat();
-  if(s.ok){if(!history.length)add('Assalam-o-Alaikum Shahid! Main SR Assistant hun — tumhara apna assistant, sirf tumhare computer par. Kuch bhi poochho, code bhi banwa sakte ho. 📎 dabao aur koi code file attach kar do, main samjha dunga ya fix kar dunga. 💾 Har jawab ke neeche File Save ka button hai — code asal file ban kar sr-files folder me save ho jayega. ▶ Python code ke neeche Code Chalao button hai — code wahin chala kar test kar lo. 🔄 Upar Update button hai — naya version GitHub se aik click me aa jayega. ✍️ Jawab ab lafz ba lafz aata hai, pura banne ka wait nahi.','bot',null,true);}
-  else add(s.help,'err');
-}).catch(()=>{statusEl.textContent='Server se rabta nahi';dot.className='dot bad'});
+let firstStatus=true;
+async function refreshStatus(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    statusEl.textContent=s.ok?'Tayyar hai':'Setup baqi hai';
+    dot.className='dot '+(s.ok?'ok':'bad');
+    modelEl.textContent=s.message||'';
+    const pill=document.getElementById('modePill');
+    if(pill)pill.textContent=s.engine==='online'?'● ONLINE API • TEZ'
+      :(s.engine==='ollama'?'● OFFLINE • OLLAMA':'● LOCAL');
+    if(firstStatus){
+      firstStatus=false;restoreChat();
+      if(s.ok){if(!history.length)add('Assalam-o-Alaikum Shahid! Main SR Assistant hun — tumhara apna assistant, sirf tumhare computer par. Kuch bhi poochho, code bhi banwa sakte ho. ⚙ Settings me API key lagao to jawab internet se tez aayega, Ollama ho to offline bhi chalega. 📎 File attach kar ke code samjhao/fix karwao, ▶ Code Chalao se test karo, 💾 file save karo. Jawab lafz ba lafz aata hai.','bot',null,true);}
+      else add(s.help,'err');
+    }
+    return s;
+  }catch(e){statusEl.textContent='Server se rabta nahi';dot.className='dot bad';}
+}
+refreshStatus();
 let attached=null;
 let streamAbort=null;
 document.getElementById('stopBtn').addEventListener('click',()=>{
@@ -532,6 +624,84 @@ fileIn.addEventListener('change',()=>{
   reader.readAsText(f);
 });
 
+// ---- Settings: mode, provider, model, API key ----
+// Key browser ko kabhi wapis nahi milti — server sirf batata hai
+// key lagi hai ya nahi. Key sirf is computer par save hoti hai.
+const setModal=document.getElementById('settingsModal');
+let setData=null;
+function fillSettings(){
+  if(!setData)return;
+  document.getElementById('setMode').value=setData.mode;
+  const prov=document.getElementById('setProvider').value;
+  const p=setData.providers[prov];
+  document.getElementById('setModel').value=p.model;
+  document.getElementById('setKey').value='';
+  document.getElementById('keyHelp').textContent='Key kahan se milegi: '+p.key_help;
+  const ks=document.getElementById('keyState');
+  ks.textContent=p.has_key?'✅ Is service ki key lagi hui hai. Nayi key likho to purani badal jayegi.'
+    :'❌ Is service ki key abhi nahi lagi.';
+  ks.className=p.has_key?'ok':'no';
+}
+async function openSettings(){
+  try{
+    setData=await (await fetch('/api/settings')).json();
+    document.getElementById('setProvider').value=setData.provider;
+    fillSettings();setModal.classList.add('open');
+  }catch(e){toast('Settings nahi khuli: '+e.message,true);}
+}
+document.getElementById('settingsBtn').addEventListener('click',openSettings);
+document.getElementById('setProvider').addEventListener('change',fillSettings);
+document.getElementById('setClose').addEventListener('click',()=>setModal.classList.remove('open'));
+setModal.addEventListener('click',e=>{if(e.target===setModal)setModal.classList.remove('open');});
+async function postSettings(body,okText){
+  const r=await fetch('/api/settings',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(d.error){toast(d.error,true);return null;}
+  setData=d.settings;
+  document.getElementById('setProvider').value=setData.provider;
+  fillSettings();refreshStatus();
+  if(okText)toast(okText);
+  return d;
+}
+document.getElementById('setSave').addEventListener('click',async()=>{
+  const btn=document.getElementById('setSave');btn.disabled=true;
+  try{await postSettings({
+    mode:document.getElementById('setMode').value,
+    provider:document.getElementById('setProvider').value,
+    model:document.getElementById('setModel').value.trim(),
+    api_key:document.getElementById('setKey').value.trim(),
+  },'✅ Settings save ho gayi. Ab sawal bhej kar dekho.');}
+  catch(e){toast('Save nahi hua: '+e.message,true);}
+  btn.disabled=false;
+});
+document.getElementById('setTest').addEventListener('click',async()=>{
+  const btn=document.getElementById('setTest');btn.disabled=true;
+  const old=btn.textContent;btn.textContent='🧪 Test ho raha hai…';
+  try{
+    // Pehle jo likha hai wo save karo, phir key test karo.
+    const saved=await postSettings({
+      mode:document.getElementById('setMode').value,
+      provider:document.getElementById('setProvider').value,
+      model:document.getElementById('setModel').value.trim(),
+      api_key:document.getElementById('setKey').value.trim(),
+    });
+    if(saved){
+      const r=await fetch('/api/settings/test',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:'{}'});
+      const d=await r.json();
+      toast(d.error||d.message,!!d.error);
+    }
+  }catch(e){toast('Test nahi hua: '+e.message,true);}
+  btn.disabled=false;btn.textContent=old;
+});
+document.getElementById('setDelete').addEventListener('click',async()=>{
+  if(!confirm('Is service ki API key hata dun? Phir online jawab nahi aayega, Ollama offline chalega.'))return;
+  try{await postSettings({delete_key:document.getElementById('setProvider').value},
+    '🗑 Key hata di gayi.');}
+  catch(e){toast('Key nahi hati: '+e.message,true);}
+});
+
 // ---- Update: GitHub se naya version ----
 document.getElementById('updateBtn').addEventListener('click',async()=>{
   const btn=document.getElementById('updateBtn');btn.disabled=true;
@@ -619,7 +789,13 @@ document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>sen
 """
 
 HELP = (
-    "Ollama ya model nahi mila. Ye steps karo:\n"
+    "Abhi jawab ka koi rasta tayyar nahi. Do options hain:\n\n"
+    "OPTION 1 — Online tez jawab (API key):\n"
+    "1. Upar ⚙ Settings dabao.\n"
+    "2. Bytez ya Gemini chuno, wahan likha hai key kahan se milegi (free).\n"
+    "3. Key paste kar ke Save Karo, phir 🧪 Key Test Karo.\n"
+    "Key sirf is computer par rehti hai, chat me kabhi mat bhejna.\n\n"
+    "OPTION 2 — Offline jawab (Ollama):\n"
     "1. ollama.com se Ollama download kar ke install karo (Windows wala).\n"
     "2. Command Prompt kholo aur likho:  ollama pull qwen2.5-coder:3b\n"
     "   (model taqreeban 2 GB hai, aik dafa download hoga, phir offline chalega)\n"
@@ -646,6 +822,302 @@ def pick_model():
             if have == want or have.startswith(want.split(":")[0]):
                 return have, "Model tayyar hai: " + have
     return None, "Model download nahi hua."
+
+
+# ------------------------------------------------------------------
+# Settings + online API (Bytez / Gemini)
+# Key sirf sr-settings.json me rehti hai, browser ko kabhi wapis
+# nahi bheji jati — sirf "key lagi hai ya nahi" bataya jata hai.
+# ------------------------------------------------------------------
+def load_settings():
+    s = {"mode": "auto", "provider": "bytez", "models": {}, "api_keys": {}}
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            if data.get("mode") in ("auto", "online", "ollama"):
+                s["mode"] = data["mode"]
+            if data.get("provider") in ONLINE_PROVIDERS:
+                s["provider"] = data["provider"]
+            if isinstance(data.get("models"), dict):
+                s["models"] = {k: str(v)[:120] for k, v in data["models"].items()
+                               if k in ONLINE_PROVIDERS and str(v).strip()}
+            if isinstance(data.get("api_keys"), dict):
+                s["api_keys"] = {k: str(v).strip() for k, v in data["api_keys"].items()
+                                 if k in ONLINE_PROVIDERS and str(v).strip()}
+    except Exception:
+        pass  # file na ho / kharab ho to default settings, crash kabhi nahi
+    return s
+
+
+def save_settings(s):
+    tmp = SETTINGS_FILE + ".new"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(s, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, SETTINGS_FILE)
+    try:
+        os.chmod(SETTINGS_FILE, 0o600)  # sirf apna user parh sake (Windows par asar kam)
+    except Exception:
+        pass
+
+
+def public_settings(s):
+    """Browser ko bhejne wali settings — key kabhi shamil nahi."""
+    return {
+        "mode": s["mode"], "provider": s["provider"],
+        "providers": {
+            name: {
+                "label": p["label"], "key_help": p["key_help"],
+                "model": s["models"].get(name) or p["default_model"],
+                "has_key": bool(s["api_keys"].get(name)),
+            } for name, p in ONLINE_PROVIDERS.items()
+        },
+    }
+
+
+def update_settings(data):
+    """Settings save karo. (public_settings, None) ya (None, friendly error)."""
+    s = load_settings()
+    if data.get("delete_key") in ONLINE_PROVIDERS:
+        s["api_keys"].pop(data["delete_key"], None)
+        try:
+            save_settings(s)
+        except Exception:
+            return None, "Settings save nahi hui. Folder ki ijazat check karo."
+        return public_settings(s), None
+    mode = data.get("mode")
+    provider = data.get("provider")
+    if mode not in ("auto", "online", "ollama"):
+        return None, "Mode theek chuno: Auto, Online API, ya Ollama Offline."
+    if provider not in ONLINE_PROVIDERS:
+        return None, "Service theek chuno: Bytez ya Gemini."
+    model = str(data.get("model") or "").strip()
+    if len(model) > 120 or any(c in model for c in " \t\r\n<>\"'"):
+        return None, "Model ka naam theek nahi lagta. Maslan: " + ONLINE_PROVIDERS[provider]["default_model"]
+    key = str(data.get("api_key") or "").strip()
+    if key and (len(key) < 8 or len(key) > 300 or any(c.isspace() for c in key)):
+        return None, "API key theek nahi lagti — poori key copy kar ke paste karo, beech me space na ho."
+    s["mode"] = mode
+    s["provider"] = provider
+    if model:
+        s["models"][provider] = model
+    if key:  # khali key = purani key waisi hi rahegi
+        s["api_keys"][provider] = key
+    try:
+        save_settings(s)
+    except Exception:
+        return None, "Settings save nahi hui. Folder ki ijazat check karo."
+    return public_settings(s), None
+
+
+def online_target(s):
+    """(provider, model, key) ya (None, wajah, None) agar key nahi lagi."""
+    provider = s["provider"]
+    key = s["api_keys"].get(provider, "")
+    if not key:
+        return None, ONLINE_PROVIDERS[provider]["label"] + " ki API key nahi lagi.", None
+    model = s["models"].get(provider) or ONLINE_PROVIDERS[provider]["default_model"]
+    return provider, model, key
+
+
+def engine_status():
+    """Abhi jawab kis raste se aayega? Status screen ke liye."""
+    s = load_settings()
+    provider, model_or_why, key = online_target(s)
+    ollama_model, ollama_msg = (None, "")
+    if s["mode"] in ("auto", "ollama"):
+        ollama_model, ollama_msg = pick_model()
+    label = ONLINE_PROVIDERS[s["provider"]]["label"]
+    if s["mode"] == "online":
+        if provider:
+            return {"ok": True, "engine": "online", "model": model_or_why,
+                    "message": "Online API (%s) — tez jawab\nModel: %s" % (label, model_or_why)}
+        return {"ok": False, "engine": None, "model": None, "message": model_or_why}
+    if s["mode"] == "ollama":
+        if ollama_model:
+            return {"ok": True, "engine": "ollama", "model": ollama_model,
+                    "message": "Ollama offline\nModel: " + ollama_model}
+        return {"ok": False, "engine": None, "model": None, "message": ollama_msg}
+    # auto: Ollama ho to offline, na ho to online API
+    if ollama_model:
+        extra = ("\nAPI key bhi lagi hai — Settings me Online chuno to tez jawab milega."
+                 if provider else
+                 "\nTez jawab chahiye to ⚙ Settings me API key lagao.")
+        return {"ok": True, "engine": "ollama", "model": ollama_model,
+                "message": "Auto: Ollama offline chal raha hai\nModel: " + ollama_model + extra}
+    if provider:
+        return {"ok": True, "engine": "online", "model": model_or_why,
+                "message": "Auto: Ollama nahi mila, online API (%s) chalegi — tez jawab\nModel: %s"
+                           % (label, model_or_why)}
+    return {"ok": False, "engine": None, "model": None,
+            "message": ollama_msg + " " + model_or_why}
+
+
+class EngineError(Exception):
+    """Friendly Roman Urdu error, jo seedha Shahid ko dikhaya ja sakta hai."""
+
+
+def _clean_messages(messages):
+    out = [{"role": "system", "content": SYSTEM}]
+    for m in (messages or [])[-12:]:
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant") \
+                and isinstance(m.get("content"), str):
+            out.append({"role": m["role"], "content": m["content"][:30000]})
+    return out
+
+
+def stream_ollama(model, messages):
+    """Ollama se lafz ba lafz tukre (chunks) do."""
+    payload = json.dumps({"model": model, "stream": True,
+                          "messages": _clean_messages(messages)}).encode("utf-8")
+    req = urllib.request.Request(OLLAMA + "/api/chat", data=payload,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line:
+                    continue
+                try:
+                    out = json.loads(line)
+                except Exception:
+                    continue
+                if out.get("error"):
+                    raise EngineError("Ollama se jawab nahi aaya: " + str(out["error"]))
+                chunk = (out.get("message") or {}).get("content", "")
+                if chunk:
+                    yield chunk
+                if out.get("done"):
+                    break
+    except EngineError:
+        raise
+    except Exception:
+        raise EngineError("Ollama se jawab nahi aaya — Ollama band ho gaya lagta hai. "
+                          "START.bat dobara chalao, ya ⚙ Settings me Online API chuno.")
+
+
+def _online_error(provider, exc):
+    label = ONLINE_PROVIDERS[provider]["label"]
+    if isinstance(exc, urllib.error.HTTPError):
+        code = exc.code
+        if code in (401, 403):
+            return EngineError(label + " ne key qabool nahi ki. ⚙ Settings me key dobara "
+                               "copy kar ke lagao — poori key ho, space na ho.")
+        if code == 429:
+            return EngineError(label + " ki free limit khatam ho gayi hai. Thodi dair baad "
+                               "try karo, ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
+        if code == 404:
+            return EngineError(label + " par ye model nahi mila. ⚙ Settings me model ka "
+                               "naam check karo, ya tajweez wala naam rehne do: "
+                               + ONLINE_PROVIDERS[provider]["default_model"])
+        return EngineError(label + " se jawab nahi aaya (error %d). Thodi dair baad "
+                           "dobara try karo." % code)
+    return EngineError(label + " tak internet nahi pahuncha. Internet check karo, "
+                       "ya ⚙ Settings me Auto/Ollama chuno — offline chalega.")
+
+
+def stream_online(provider, model, key, messages):
+    """Bytez/Gemini se lafz ba lafz tukre do (OpenAI-compatible SSE).
+
+    Server har tukra 'data: {...}' line me bhejta hai, aakhir me
+    'data: [DONE]'. Key sirf Authorization header me jati hai,
+    kabhi screen/log me nahi aati.
+    """
+    payload = json.dumps({"model": model, "stream": True,
+                          "messages": _clean_messages(messages)}).encode("utf-8")
+    req = urllib.request.Request(
+        ONLINE_PROVIDERS[provider]["url"], data=payload,
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + key,
+                 "User-Agent": "SR-Assistant"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    out = json.loads(data)
+                except Exception:
+                    continue
+                if isinstance(out, dict) and out.get("error"):
+                    err = out["error"]
+                    text = err.get("message") if isinstance(err, dict) else str(err)
+                    raise EngineError(ONLINE_PROVIDERS[provider]["label"]
+                                      + " se jawab nahi aaya: " + str(text)[:300])
+                choices = out.get("choices") or []
+                if choices:
+                    delta = choices[0].get("delta") or {}
+                    chunk = delta.get("content") or ""
+                    if chunk:
+                        yield chunk
+    except EngineError:
+        raise
+    except Exception as exc:
+        raise _online_error(provider, exc)
+
+
+def stream_reply(messages):
+    """Mode ke hisaab se jawab ke tukre do.
+
+    Auto me pehla rasta jawab shuru hone se pehle band ho jaye to
+    doosra rasta khud chal jata hai (Ollama <-> online API), taake
+    Shahid ko khali error na mile. Jawab shuru ho jaye to beech me
+    rasta nahi badalte.
+    """
+    s = load_settings()
+    provider, model_or_why, key = online_target(s)
+    routes = []  # (naam, tukre dene wala function)
+    if s["mode"] in ("auto", "ollama"):
+        ollama_model, _msg = pick_model()
+        if ollama_model:
+            routes.append(("ollama", lambda m=ollama_model: stream_ollama(m, messages)))
+    if s["mode"] in ("auto", "online") and provider:
+        routes.append(("online",
+                       lambda: stream_online(provider, model_or_why, key, messages)))
+    if s["mode"] == "online" and not provider:
+        raise EngineError(model_or_why + "\n\n" + HELP)
+    if not routes:
+        raise EngineError(HELP)
+    if s["mode"] == "auto":
+        # Auto ka matlab: Ollama ho to offline pehle, warna online.
+        # (routes pehle hi isi tartib me hain)
+        pass
+    last_error = None
+    for _name, make in routes:
+        got_any = False
+        try:
+            for chunk in make():
+                got_any = True
+                yield chunk
+            return
+        except EngineError as e:
+            if got_any:
+                raise
+            last_error = e
+    raise last_error or EngineError(HELP)
+
+
+def test_api_key():
+    """Key test: models ki list mangwao — jawab ka kharcha nahi lagta."""
+    s = load_settings()
+    provider, model, key = online_target(s)
+    if not provider:
+        return {"error": model + " Pehle ⚙ Settings me key lagao."}
+    label = ONLINE_PROVIDERS[provider]["label"]
+    req = urllib.request.Request(
+        ONLINE_PROVIDERS[provider]["models_url"],
+        headers={"Authorization": "Bearer " + key, "User-Agent": "SR-Assistant"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read(2000)
+        return {"ok": True, "message": "✅ " + label + " key theek hai. "
+                "Ab sawal bhejo, jawab tez aayega (model: " + model + ")."}
+    except Exception as exc:
+        return {"error": str(_online_error(provider, exc))}
 
 
 def save_file(filename, content):
@@ -839,15 +1311,19 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif self.path == "/api/check-update":
             self.send_json(check_update())
+        elif self.path == "/api/settings":
+            self.send_json(public_settings(load_settings()))
         elif self.path == "/api/status":
-            model, msg = pick_model()
-            self.send_json({"ok": bool(model), "model": model,
-                            "message": msg, "help": HELP, "version": VERSION})
+            st = engine_status()
+            st.update({"help": HELP, "version": VERSION})
+            self.send_json(st)
         else:
             self.send_json({"error": "Not found"}, 404)
 
     def do_POST(self):
-        if self.path not in ("/api/chat", "/api/chat-stream", "/api/save-file", "/api/run-python", "/api/update"):
+        if self.path not in ("/api/chat", "/api/chat-stream", "/api/save-file",
+                             "/api/run-python", "/api/update",
+                             "/api/settings", "/api/settings/test"):
             return self.send_json({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -861,6 +1337,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "Ghalat request. Dobara try karo."}, 400)
         if self.path == "/api/update":
             return self.send_json(do_update())
+        if self.path == "/api/settings":
+            settings, err = update_settings(data)
+            if err:
+                return self.send_json({"error": err})
+            return self.send_json({"ok": True, "settings": settings})
+        if self.path == "/api/settings/test":
+            return self.send_json(test_api_key())
         if self.path == "/api/run-python":
             return self.send_json(run_python(data.get("code")))
         if self.path == "/api/save-file":
@@ -869,33 +1352,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": err})
             return self.send_json({"ok": True, "filename": final})
         messages = data.get("messages") or []
-        model, msg = pick_model()
         if self.path == "/api/chat-stream":
-            return self.chat_stream(model, msg, messages)
-        if not model:
-            return self.send_json({"error": msg + "\n\n" + HELP})
-        payload = json.dumps({
-            "model": model, "stream": False,
-            "messages": [{"role": "system", "content": SYSTEM}] + messages[-12:],
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            OLLAMA + "/api/chat", data=payload,
-            headers={"Content-Type": "application/json"})
+            return self.chat_stream(messages)
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
-                out = json.loads(r.read().decode("utf-8"))
-            reply = (out.get("message") or {}).get("content", "").strip()
+            reply = "".join(stream_reply(messages)).strip()
             self.send_json({"reply": reply or "(khali jawab aaya)"})
-        except Exception as e:
-            self.send_json({"error": "Ollama se jawab nahi aaya: " + str(e) + "\n\n" + HELP})
+        except EngineError as e:
+            self.send_json({"error": str(e)})
+        except Exception:
+            self.send_json({"error": "Jawab nahi aaya. Dobara try karo, "
+                                     "ya START.bat band kar ke dobara chalao."})
 
-    def chat_stream(self, model, msg, messages):
-        """Jawab lafz ba lafz bhejo (streaming).
+    def chat_stream(self, messages):
+        """Jawab lafz ba lafz bhejo (streaming), Ollama ho ya online API.
 
-        Ollama ko stream=True kehte hain, wo har chota tukra (chunk)
-        alag line me bhejta hai. Hum har tukra foran browser ko bhej
-        dete hain (flush), is liye Shahid ko pehla lafz foran nazar
-        aata hai, pura jawab banne ka wait nahi karna parta.
+        stream_reply() mode dekh kar rasta chunta hai; har tukra
+        (chunk) foran browser ko bhej dete hain (flush).
         Har line aik JSON hai: {"chunk": "..."} ya {"error": "..."}.
         """
         self.send_response(200)
@@ -908,51 +1380,26 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
             self.wfile.flush()
 
-        if not model:
-            try:
-                send_line({"error": msg + "\n\n" + HELP})
-            except Exception:
-                pass
-            return
-        payload = json.dumps({
-            "model": model, "stream": True,
-            "messages": [{"role": "system", "content": SYSTEM}] + messages[-12:],
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            OLLAMA + "/api/chat", data=payload,
-            headers={"Content-Type": "application/json"})
         got_any = False
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
-                for raw in r:  # Ollama har tukra aik line me bhejta hai
-                    line = raw.decode("utf-8", "replace").strip()
-                    if not line:
-                        continue
-                    try:
-                        out = json.loads(line)
-                    except Exception:
-                        continue
-                    if out.get("error"):
-                        send_line({"error": "Ollama se jawab nahi aaya: "
-                                   + str(out["error"]) + "\n\n" + HELP})
-                        return
-                    chunk = (out.get("message") or {}).get("content", "")
-                    if chunk:
-                        got_any = True
-                        send_line({"chunk": chunk})
-                    if out.get("done"):
-                        break
+            for chunk in stream_reply(messages):
+                got_any = True
+                send_line({"chunk": chunk})
             if not got_any:
                 send_line({"chunk": "(khali jawab aaya)"})
         except (BrokenPipeError, ConnectionResetError):
             pass  # Shahid ne Ruko dabaya / page band kar diya — koi error nahi
-        except Exception as e:
+        except EngineError as e:
             try:
-                send_line({"error": "Ollama se jawab nahi aaya: " + str(e)
-                           + "\n\n" + HELP})
+                send_line({"error": str(e)})
             except Exception:
                 pass
-
+        except Exception:
+            try:
+                send_line({"error": "Jawab nahi aaya. Dobara try karo, "
+                                    "ya START.bat band kar ke dobara chalao."})
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     try:
@@ -970,6 +1417,7 @@ if __name__ == "__main__":
     print("Save ki hui files sr-files folder me jayengi.")
     print("Python code chat me hi ▶ Code Chalao se test ho sakta hai.")
     print("Jawab lafz ba lafz aayega (streaming), pura banne ka wait nahi.")
+    print("Tez jawab ke liye page par Settings me API key lagao (Bytez/Gemini).")
     print("Naya version upar wale Update button se GitHub se aa jayega.")
     print("Band karne ke liye is window me Ctrl+C dabao.")
     try:

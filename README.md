@@ -1,8 +1,9 @@
-# SR Assistant v5 — Shahid ka apna AI assistant
+# SR Assistant v6 — Shahid ka apna AI assistant
 
-Sirf aap ke computer par chalega. Model aik dafa download ho jaye to
-internet ke baghair (offline) chalega. Koi credits nahi, koi monthly
-kharcha nahi.
+Sirf aap ke computer par chalega. Do raste hain: Ollama model aik dafa
+download ho jaye to internet ke baghair (offline) chalega, aur API key
+(Bytez/Gemini) lagao to jawab internet se tez aayega. Koi monthly
+kharcha nahi, free limit ke andar chalega.
 
 ## Chalane ka method (step by step)
 
@@ -33,6 +34,28 @@ kharcha nahi.
 > to error nahi aayega — window bata degi ke pehle se chal raha hai,
 > browser me http://localhost:8765 khol lo.
 
+## v6 me naya kya hai — ⚙ API key (online tez jawab)
+
+Laptop par model slow hai to API key lagao, jawab internet par bane ga
+aur bohat tez aayega:
+
+1. Page par upar **⚙ Settings** dabao.
+2. **Mode** chuno:
+   - **Auto** — Ollama ho to offline, na ho to online API.
+   - **Online API** — hamesha tez jawab (internet lazmi).
+   - **Ollama Offline** — hamesha laptop ke andar, internet nahi.
+3. **Provider** chuno: **Bytez** ya **Gemini (Google)**.
+   Settings me likha hai key kahan se milegi (dono free key dete hain).
+4. Key paste kar ke **💾 Save Karo**, phir **🧪 Key Test Karo**.
+5. Model ka naam samajh na aaye to tajweez wala rehne do.
+
+> **Key ki hifazat:** key sirf is computer ki `sr-settings.json` file me
+> save hoti hai. Key chat me ya kisi ko kabhi mat bhejna, aur ye file
+> GitHub par mat dalna. Online mode me sawal internet par jata hai,
+> offline (Ollama) mode me kuch bahar nahi jata.
+> Free limit khatam ho jaye to friendly message aayega — Auto mode me
+> Ollama offline khud chal jayega.
+
 ## Agar error aaye
 
 - **"Ollama chal nahi raha"** — Ollama install nahi hai ya band hai.
@@ -42,7 +65,7 @@ kharcha nahi.
 - **"Python nahi mila"** — python.org se Python install karo aur
   "Add Python to PATH" tick lagao.
 
-## v5 me naya kya hai — ✍️ Lafz ba lafz jawab (streaming)
+## v5 me aaya tha — ✍️ Lafz ba lafz jawab (streaming)
 
 - Jawab pura banne ka wait nahi — lafz ba lafz samne aata jayega,
   pehla lafz foran nazar aayega.
@@ -115,6 +138,7 @@ kharcha nahi.
 - v2: file likhna / save karna ✅
 - v3: code chalana aur test karna ✅
 - v4: 🔄 Update button (GitHub se naya version) ✅
-- v5: ✍️ streaming jawab, lafz ba lafz ✅ (aaj)
-- v6: yaad (projects aur pasand)
-- v7: bara software khud plan kar ke banana
+- v5: ✍️ streaming jawab, lafz ba lafz ✅
+- v6: ⚙ API key option (Bytez/Gemini), Ollama optional offline ✅ (aaj)
+- v7: yaad (projects aur pasand)
+- v8: bara software khud plan kar ke banana
