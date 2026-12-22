@@ -1,4 +1,4 @@
-# SR Assistant v4 — Shahid ka apna AI assistant
+# SR Assistant v5 — Shahid ka apna AI assistant
 
 Sirf aap ke computer par chalega. Model aik dafa download ho jaye to
 internet ke baghair (offline) chalega. Koi credits nahi, koi monthly
@@ -42,7 +42,16 @@ kharcha nahi.
 - **"Python nahi mila"** — python.org se Python install karo aur
   "Add Python to PATH" tick lagao.
 
-## v4 me naya kya hai — 🔄 Update button
+## v5 me naya kya hai — ✍️ Lafz ba lafz jawab (streaming)
+
+- Jawab pura banne ka wait nahi — lafz ba lafz samne aata jayega,
+  pehla lafz foran nazar aayega.
+- Model wahi accurate wala hai (qwen2.5-coder:3b), sirf dikhna
+  foran shuru ho jata hai, is liye slow nahi lagega.
+- Jawab bante waqt **⏹ Ruko** button aayega — dabao to jawab wahin
+  ruk jayega, jo ban chuka wo chat me reh jayega.
+
+## v4 me aaya tha — 🔄 Update button
 
 - Upar **🔄 Update** button hai. Dabao to GitHub par naya version check hoga.
 - Naya version ho to pooch kar khud download kar lega — zip dobara
@@ -105,6 +114,7 @@ kharcha nahi.
 - v1: chat, voice, file parhna (attach), chat yaad ✅
 - v2: file likhna / save karna ✅
 - v3: code chalana aur test karna ✅
-- v4: 🔄 Update button (GitHub se naya version) ✅ (aaj)
-- v5: yaad (projects aur pasand)
-- v6: bara software khud plan kar ke banana
+- v4: 🔄 Update button (GitHub se naya version) ✅
+- v5: ✍️ streaming jawab, lafz ba lafz ✅ (aaj)
+- v6: yaad (projects aur pasand)
+- v7: bara software khud plan kar ke banana

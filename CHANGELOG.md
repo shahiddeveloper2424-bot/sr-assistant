@@ -1,5 +1,17 @@
 # SR Assistant — Changelog
 
+## v5 — 2026-12-22 (streaming jawab, lafz ba lafz)
+- Jawab ab pura ban kar aik sath nahi aata — lafz ba lafz samne
+  aata jata hai (streaming), pehla lafz foran nazar aata hai.
+- Wajah: Shahid ne kaha jawab slow lagta hai kyunke sara jawab
+  aik bar aata hai. Model wahi accurate wala hai, sirf dikhna
+  foran shuru ho jata hai.
+- Jawab bante waqt ⏹ Ruko button aata hai — dabao to jawab wahin
+  ruk jata hai, jo ban chuka wo chat me reh jata hai.
+- Server: /api/chat-stream, Ollama stream=True, har tukra (chunk)
+  JSON line me foran flush. Purana /api/chat bhi rehta hai.
+- Ollama band ho to wahi friendly Roman Urdu hidayat, crash nahi.
+
 ## v4 — 2026-12-22 (Update button, GitHub)
 - Upar 🔄 Update button: GitHub (shahiddeveloper2424-bot/sr-assistant)
   par VERSION.txt check, naya ho to confirm ke baad zip download.

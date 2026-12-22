@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-SR Assistant v4 — Shahid ka apna local AI assistant.
+SR Assistant v5 — Shahid ka apna local AI assistant.
 Sirf Python standard library. Koi pip install nahi.
 Ollama (localhost:11434) se chat, web UI localhost:8765 par.
+v5: jawab lafz ba lafz (streaming) aata hai, pura jawab banne ka wait nahi.
 v4: GitHub se aik click Update (naya version download).
 v3: Python code ko wahin chat me chala kar test karna (▶ Code Chalao).
 v2: jawab ya code ko asal file me save karna (sr-files folder me).
@@ -20,7 +21,7 @@ import urllib.error
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "4"
+VERSION = "5"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.path.join(BASE_DIR, "sr-files")
 SAVE_EXTS = {".txt", ".md", ".py", ".js", ".jsx", ".html", ".htm", ".css",
@@ -129,6 +130,8 @@ header p{margin:2px 0 0;font-size:13px;color:#8a7aa8}
 .msg.md pre{background:#2e2440;color:#ede9fe;padding:14px 16px;border-radius:13px;overflow-x:auto;margin:0 0 10px}
 .msg.md pre code{background:transparent;color:inherit;padding:0;font-size:13.5px;line-height:1.55;white-space:pre;word-break:normal}
 .row.bot .msg.err{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d}
+.msg.streaming::after{content:'▍';color:#7c3aed;animation:blink 1s infinite}
+#stopBtn{display:none;background:#dc2626}
 .typing{display:flex;gap:5px;padding:16px 18px}
 .typing i{width:8px;height:8px;border-radius:50%;background:#7c3aed;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -183,13 +186,15 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <div id="model"></div></div>
   <div class="card"><h3>Ye kya hai</h3>
     <p>Tumhara apna assistant, sirf is computer par. Internet ke baghair chalega, koi credits nahi, data bhi tumhare pas.</p></div>
-  <div class="card"><h3>Naya v4 me</h3>
-    <p>🔄 <b>Update</b> — upar wala button dabao, naya version GitHub se khud download ho jayega. Zip dobara download/extract nahi karna parega.</p></div>
+  <div class="card"><h3>Naya v5 me</h3>
+    <p>✍️ <b>Lafz ba lafz jawab</b> — jawab bante hi samne aata jayega, pura jawab banne ka wait nahi karna parega. Beech me rokna ho to <b>⏹ Ruko</b> dabao.</p></div>
+  <div class="card"><h3>Pehle se hai</h3>
+    <p>🔄 <b>Update</b> — upar wala button dabao, naya version GitHub se khud download ho jayega.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>▶ <b>Code Chalao</b> — Python code ke neeche button dabao, code wahin chal kar result dikha dega. Error aaye to aik click par fix bhi karwa sakte ho.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>💾 <b>File Save</b> — code ya jawab asal file ban kar <b>sr-files</b> folder me save hota hai. Purani file kabhi mit-ti nahi.</p></div>
-  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 4 • Local • Offline</div>
+  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 5 • Local • Offline</div>
 </aside>
 <main>
   <header>
@@ -214,6 +219,7 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <input id="fileIn" type="file" accept=".txt,.md,.py,.js,.jsx,.ts,.tsx,.html,.htm,.css,.json,.java,.c,.cpp,.h,.cs,.php,.rb,.go,.rs,.sql,.xml,.yml,.yaml,.toml,.ini,.cfg,.bat,.sh,.ps1,.csv,.log" style="display:none">
     <button id="mic" type="button" title="Bol kar likho">🎙</button>
     <input id="q" placeholder="Yahan likho… ya mic dabao aur bolo" autocomplete="off" autofocus>
+    <button id="stopBtn" type="button" title="Jawab rok do">⏹ Ruko</button>
     <button id="send" type="submit">Bhejo ➤</button>
   </div><div class="hint">Enter dabao bhejne ke liye • 🎙 bolo • 📎 file attach kar ke code samjhao/fix karwao • ▶ Python code ke neeche se code chala kar test karo • 💾 file save karo • Chat yaad rehti hai</div></form>
 </main>
@@ -408,10 +414,14 @@ fetch('/api/status').then(r=>r.json()).then(s=>{
   dot.className='dot '+(s.ok?'ok':'bad');
   modelEl.textContent=s.ok?('Model: '+s.model):s.message;
   restoreChat();
-  if(s.ok){if(!history.length)add('Assalam-o-Alaikum Shahid! Main SR Assistant hun — tumhara apna assistant, sirf tumhare computer par. Kuch bhi poochho, code bhi banwa sakte ho. 📎 dabao aur koi code file attach kar do, main samjha dunga ya fix kar dunga. 💾 Har jawab ke neeche File Save ka button hai — code asal file ban kar sr-files folder me save ho jayega. ▶ Python code ke neeche Code Chalao button hai — code wahin chala kar test kar lo. 🔄 Upar Update button hai — naya version GitHub se aik click me aa jayega.','bot',null,true);}
+  if(s.ok){if(!history.length)add('Assalam-o-Alaikum Shahid! Main SR Assistant hun — tumhara apna assistant, sirf tumhare computer par. Kuch bhi poochho, code bhi banwa sakte ho. 📎 dabao aur koi code file attach kar do, main samjha dunga ya fix kar dunga. 💾 Har jawab ke neeche File Save ka button hai — code asal file ban kar sr-files folder me save ho jayega. ▶ Python code ke neeche Code Chalao button hai — code wahin chala kar test kar lo. 🔄 Upar Update button hai — naya version GitHub se aik click me aa jayega. ✍️ Jawab ab lafz ba lafz aata hai, pura banne ka wait nahi.','bot',null,true);}
   else add(s.help,'err');
 }).catch(()=>{statusEl.textContent='Server se rabta nahi';dot.className='dot bad'});
 let attached=null;
+let streamAbort=null;
+document.getElementById('stopBtn').addEventListener('click',()=>{
+  if(streamAbort)streamAbort.abort();
+});
 async function send(text){
   const btn=document.getElementById('send'),q=document.getElementById('q');
   let content=text,fname=null;
@@ -423,15 +433,61 @@ async function send(text){
   }
   add(text,'me',fname);history.push({role:'user',content:content});saveMem();
   btn.disabled=true;
+  const stopBtn=document.getElementById('stopBtn');
+  stopBtn.style.display='block';
   const wait=row('bot','SR');wait.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';
   chat.scrollTop=chat.scrollHeight;
+  // Streaming: jawab lafz ba lafz aata hai. Server har tukra (chunk)
+  // aik line me bhejta hai; hum jod kar foran screen par dikhate hain,
+  // is liye pura jawab banne ka wait nahi karna parta.
+  let full='',gotError=null,stopped=false,lastDraw=0;
+  streamAbort=new AbortController();
+  const draw=(force)=>{
+    const now=Date.now();
+    if(!force&&now-lastDraw<60)return;  // har 60ms se zyada redraw nahi
+    lastDraw=now;
+    const nearBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<160;
+    wait.classList.add('md','streaming');
+    wait.innerHTML=renderMd(full);
+    if(nearBottom)chat.scrollTop=chat.scrollHeight;
+  };
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:history})});
-    const d=await r.json();
-    if(d.error){wait.classList.add('err');wait.textContent=d.error;}
-    else{wait.classList.add('md');wait.innerHTML=renderMd(d.reply);attachActions(wait,d.reply);history.push({role:'assistant',content:d.reply});saveMem();speak(d.reply.replace(/[#*`]/g,''));}
-  }catch(err){wait.classList.add('err');wait.textContent='Error: '+err.message;}
+    const r=await fetch('/api/chat-stream',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:history}),signal:streamAbort.signal});
+    if(!r.ok||!r.body)throw new Error('Server se jawab nahi aaya');
+    const reader=r.body.getReader(),decoder=new TextDecoder();
+    let buf='';
+    while(true){
+      const part=await reader.read();
+      if(part.done)break;
+      buf+=decoder.decode(part.value,{stream:true});
+      let nl;
+      while((nl=buf.indexOf('\\n'))>=0){
+        const line=buf.slice(0,nl).trim();buf=buf.slice(nl+1);
+        if(!line)continue;
+        let d;try{d=JSON.parse(line);}catch(e){continue;}
+        if(d.error){gotError=d.error;}
+        else if(d.chunk){full+=d.chunk;draw(false);}
+      }
+    }
+    if(buf.trim()){try{const d=JSON.parse(buf.trim());
+      if(d.error)gotError=d.error;else if(d.chunk)full+=d.chunk;}catch(e){}}
+  }catch(err){
+    if(err&&err.name==='AbortError')stopped=true;
+    else if(!full)gotError='Error: '+err.message;
+  }
+  wait.classList.remove('streaming');
+  stopBtn.style.display='none';streamAbort=null;
+  if(gotError&&!full){wait.classList.add('err');wait.textContent=gotError;}
+  else{
+    if(!full.trim())full='(khali jawab aaya)';
+    if(stopped)full+='\\n\\n_(jawab yahin rok diya gaya)_';
+    wait.classList.add('md');wait.innerHTML=renderMd(full);
+    attachActions(wait,full);
+    history.push({role:'assistant',content:full});saveMem();
+    if(!stopped)speak(full.replace(/[#*`]/g,''));
+  }
   btn.disabled=false;q.focus();chat.scrollTop=chat.scrollHeight;
 }
 document.getElementById('f').addEventListener('submit',e=>{
@@ -791,7 +847,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "Not found"}, 404)
 
     def do_POST(self):
-        if self.path not in ("/api/chat", "/api/save-file", "/api/run-python", "/api/update"):
+        if self.path not in ("/api/chat", "/api/chat-stream", "/api/save-file", "/api/run-python", "/api/update"):
             return self.send_json({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -814,6 +870,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True, "filename": final})
         messages = data.get("messages") or []
         model, msg = pick_model()
+        if self.path == "/api/chat-stream":
+            return self.chat_stream(model, msg, messages)
         if not model:
             return self.send_json({"error": msg + "\n\n" + HELP})
         payload = json.dumps({
@@ -831,6 +889,70 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send_json({"error": "Ollama se jawab nahi aaya: " + str(e) + "\n\n" + HELP})
 
+    def chat_stream(self, model, msg, messages):
+        """Jawab lafz ba lafz bhejo (streaming).
+
+        Ollama ko stream=True kehte hain, wo har chota tukra (chunk)
+        alag line me bhejta hai. Hum har tukra foran browser ko bhej
+        dete hain (flush), is liye Shahid ko pehla lafz foran nazar
+        aata hai, pura jawab banne ka wait nahi karna parta.
+        Har line aik JSON hai: {"chunk": "..."} ya {"error": "..."}.
+        """
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        def send_line(obj):
+            self.wfile.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
+        if not model:
+            try:
+                send_line({"error": msg + "\n\n" + HELP})
+            except Exception:
+                pass
+            return
+        payload = json.dumps({
+            "model": model, "stream": True,
+            "messages": [{"role": "system", "content": SYSTEM}] + messages[-12:],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            OLLAMA + "/api/chat", data=payload,
+            headers={"Content-Type": "application/json"})
+        got_any = False
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                for raw in r:  # Ollama har tukra aik line me bhejta hai
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        out = json.loads(line)
+                    except Exception:
+                        continue
+                    if out.get("error"):
+                        send_line({"error": "Ollama se jawab nahi aaya: "
+                                   + str(out["error"]) + "\n\n" + HELP})
+                        return
+                    chunk = (out.get("message") or {}).get("content", "")
+                    if chunk:
+                        got_any = True
+                        send_line({"chunk": chunk})
+                    if out.get("done"):
+                        break
+            if not got_any:
+                send_line({"chunk": "(khali jawab aaya)"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Shahid ne Ruko dabaya / page band kar diya — koi error nahi
+        except Exception as e:
+            try:
+                send_line({"error": "Ollama se jawab nahi aaya: " + str(e)
+                           + "\n\n" + HELP})
+            except Exception:
+                pass
+
 
 if __name__ == "__main__":
     try:
@@ -847,6 +969,7 @@ if __name__ == "__main__":
     print("SR Assistant v%s chal raha hai: http://localhost:%d" % (VERSION, PORT))
     print("Save ki hui files sr-files folder me jayengi.")
     print("Python code chat me hi ▶ Code Chalao se test ho sakta hai.")
+    print("Jawab lafz ba lafz aayega (streaming), pura banne ka wait nahi.")
     print("Naya version upar wale Update button se GitHub se aa jayega.")
     print("Band karne ke liye is window me Ctrl+C dabao.")
     try:
