@@ -1,4 +1,4 @@
-# SR Assistant v8 — Shahid ka apna AI assistant
+# SR Assistant v9 — Shahid ka apna AI assistant
 
 Sirf aap ke computer par chalega. Do raste hain: Ollama model aik dafa
 download ho jaye to internet ke baghair (offline) chalega, aur API key

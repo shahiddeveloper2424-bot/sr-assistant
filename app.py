@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """
-SR Assistant v8 — Shahid ka apna local AI assistant.
+SR Assistant v9 — Shahid ka apna local AI assistant.
 Sirf Python standard library. Koi pip install nahi.
 Web UI localhost:8765 par. Do raste hain:
   1) Ollama (localhost:11434) — offline, laptop ke andar, slow magar muft.
   2) Online API key (Bytez / Gemini) — internet par, tez, free limit ke sath.
-Auto mode me Ollama ho to offline, na ho to API key se online chalega.
+Auto mode me API key ho to pehle online tez, fail ho to Ollama offline.
+v9: Key Test ab asal chota jawab mangwa kar test karta hai (sirf
+    models list nahi — list pass ho kar bhi jawab par error aa
+    sakta tha). Aik provider fail ho to doosra provider (key lagi
+    ho) khud try hota hai, phir Ollama. Masked/adhoori key save
+    nahi hoti. Gemini ACCESS_TOKEN_TYPE_UNSUPPORTED par saaf
+    hidayat: naye project me nayi key banao.
 v8: Online API asal fix — Gemini ki nayi AQ. wali key OpenAI-wale
     raste par reject hoti thi, is liye Gemini ab Google ke apne
     native raste (x-goog-api-key) se chalti hai, naya model
@@ -34,7 +40,7 @@ import urllib.error
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "8"
+VERSION = "9"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.path.join(BASE_DIR, "sr-files")
 # Settings (mode/provider/model/API key) sirf is computer par is file me
@@ -265,8 +271,8 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <div id="model"></div></div>
   <div class="card"><h3>Ye kya hai</h3>
     <p>Tumhara apna assistant, sirf is computer par. Ollama ho to internet ke baghair chalega, API key lagao to online tez jawab milega.</p></div>
-  <div class="card"><h3>Naya v8 me</h3>
-    <p>🔧 <b>Online API fix</b> — Gemini ki nayi AQ. wali key ab chalegi (Google ke apne raste se), naya model gemini-3.8-flash hai. Bytez par model na mile to doosre models khud try ho jayenge. Ghalat service ki key lag jaye to saaf bata dega.</p></div>
+  <div class="card"><h3>Naya v9 me</h3>
+    <p>🔧 <b>API error fix</b> — Key Test ab asal chota jawab mangwa kar check karega. Aik service fail ho to doosri service, phir Ollama khud try hoga. Adhoori/masked key save nahi hogi.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>⚙️ <b>API key option</b> — upar <b>Settings</b> me Bytez ya Gemini ki key lagao, jawab internet se tez aayega. Ollama ho to offline bhi chalega, na ho to online. Key sirf is computer par rehti hai.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
@@ -277,7 +283,7 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
     <p>▶ <b>Code Chalao</b> — Python code ke neeche button dabao, code wahin chal kar result dikha dega. Error aaye to aik click par fix bhi karwa sakte ho.</p></div>
   <div class="card"><h3>Pehle se hai</h3>
     <p>💾 <b>File Save</b> — code ya jawab asal file ban kar <b>sr-files</b> folder me save hota hai. Purani file kabhi mit-ti nahi.</p></div>
-  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 7 • Local • Offline + Online</div>
+  <div class="sidefoot"><b>SR</b> — Shahid Raza<br>Version 9 • Local • Offline + Online</div>
 </aside>
 <main>
   <header>
@@ -313,7 +319,7 @@ button:hover{filter:brightness(1.07)}button:disabled{opacity:.55;cursor:wait}
   Key sirf is computer par save hoti hai — chat me ya kisi ko kabhi mat bhejna.</p>
   <label>Jawab kahan se aaye? (Mode)</label>
   <select id="setMode">
-    <option value="auto">Auto — Ollama ho to offline, na ho to online API</option>
+    <option value="auto">Auto — API key ho to pehle online tez, fail ho to Ollama offline</option>
     <option value="online">Online API — hamesha tez jawab (internet lazmi)</option>
     <option value="ollama">Ollama Offline — hamesha laptop ke andar, internet nahi</option>
   </select>
@@ -867,7 +873,7 @@ def _clean_key(key):
     k = str(key or "").strip().strip('"').strip("'").strip()
     if k.lower().startswith("bearer "):
         k = k[7:].strip()
-    return k
+    return re.sub(r"\s+", "", k)
 
 
 def _key_format_problem(provider, key):
@@ -970,8 +976,11 @@ def update_settings(data):
     if len(model) > 120 or any(c in model for c in " \t\r\n<>\"'"):
         return None, "Model ka naam theek nahi lagta. Maslan: " + ONLINE_PROVIDERS[provider]["default_model"]
     key = _clean_key(data.get("api_key"))
-    if key and (len(key) < 8 or len(key) > 300 or any(c.isspace() for c in key)):
-        return None, "API key theek nahi lagti — poori key copy kar ke paste karo, beech me space na ho."
+    if key and any(c in key for c in "•●*…"):
+        return None, ("Ye adhoori (masked) key hai — dots wali copy nahi chalegi. "
+                      "Key wali site par key par click kar ke Copy key se poori key copy karo.")
+    if key and (len(key) < 8 or len(key) > 300):
+        return None, "API key theek nahi lagti — poori key copy kar ke paste karo."
     problem = _key_format_problem(provider, key)
     if problem:
         return None, problem
@@ -1273,6 +1282,11 @@ def _online_http_error(provider, code, detail=""):
                      "harf) copy karni hai — adhoori masked wali nahi "
                      "chalegi. Nayi key ko chalne me 1 minute bhi lag "
                      "sakta hai.")
+            if "access_token_type_unsupported" in low:
+                extra += (" Google kabhi kuch AQ. keys ko is error se "
+                          "rok deta hai — AI Studio me NAYE project me "
+                          "nayi key banao aur wahi lagao; purani key "
+                          "dobara lagane se ye theek nahi hoga.")
         return EngineError(label + " ne key qabool nahi ki (error %d). "
                            "⚙ Settings me key dobara copy kar ke lagao — "
                            "poori key ho, space na ho.%s%s"
@@ -1359,13 +1373,18 @@ def _stream_online_once(provider, model, key, messages):
                         parts = ((cand.get("content") or {})
                                  .get("parts") or [])
                         for part in parts:
-                            if isinstance(part, dict) and part.get("text"):
+                            if isinstance(part, dict) and part.get("text") \
+                                    and not part.get("thought"):
                                 yield part["text"]
                 else:
                     choices = out.get("choices") or []
                     if choices:
                         delta = choices[0].get("delta") or {}
                         chunk = delta.get("content") or ""
+                        if isinstance(chunk, list):
+                            chunk = "".join(
+                                str(c.get("text") or "") if isinstance(c, dict)
+                                else str(c) for c in chunk)
                         if chunk:
                             yield chunk
     except EngineError:
@@ -1437,30 +1456,32 @@ def stream_online(provider, model, key, messages):
 def stream_reply(messages):
     """Mode ke hisaab se jawab ke tukre do.
 
-    Auto me pehla rasta jawab shuru hone se pehle band ho jaye to
-    doosra rasta khud chal jata hai (Ollama <-> online API), taake
-    Shahid ko khali error na mile. Jawab shuru ho jaye to beech me
-    rasta nahi badalte.
+    Auto: API key ho to pehle online (tez), fail ho to Ollama.
+    Online: chuna provider, fail ho to doosra provider (key lagi ho).
+    Jawab shuru ho jaye to beech me rasta nahi badalte.
     """
     s = load_settings()
-    provider, model_or_why, key = online_target(s)
-    routes = []  # (naam, tukre dene wala function)
+    routes = []
+    if s["mode"] in ("auto", "online"):
+        order = [s["provider"]] + [n for n in ONLINE_PROVIDERS
+                                    if n != s["provider"]]
+        for name in order:
+            key = s["api_keys"].get(name, "")
+            if not key or _key_format_problem(name, key):
+                continue
+            model = s["models"].get(name) or ONLINE_PROVIDERS[name]["default_model"]
+            routes.append((name, (lambda n=name, m=model, k=key:
+                                  stream_online(n, m, k, messages))))
     if s["mode"] in ("auto", "ollama"):
         ollama_model, _msg = pick_model()
         if ollama_model:
             routes.append(("ollama", lambda m=ollama_model: stream_ollama(m, messages)))
-    if s["mode"] in ("auto", "online") and provider:
-        routes.append(("online",
-                       lambda: stream_online(provider, model_or_why, key, messages)))
-    if s["mode"] == "online" and not provider:
-        raise EngineError(model_or_why + "\n\n" + HELP)
     if not routes:
+        if s["mode"] == "online":
+            _prov, why, _k = online_target(s)
+            raise EngineError(why + chr(10)*2 + HELP)
         raise EngineError(HELP)
-    if s["mode"] == "auto":
-        # Auto ka matlab: Ollama ho to offline pehle, warna online.
-        # (routes pehle hi isi tartib me hain)
-        pass
-    last_error = None
+    errors = []
     for _name, make in routes:
         got_any = False
         try:
@@ -1471,34 +1492,34 @@ def stream_reply(messages):
         except EngineError as e:
             if got_any:
                 raise
-            last_error = e
-    raise last_error or EngineError(HELP)
+            errors.append(str(e))
+    raise EngineError((chr(10)*2).join(errors) if errors else HELP)
 
 
 def test_api_key():
-    """Key test: models ki list mangwao — jawab ka kharcha nahi lagta."""
+    """Key test: asal chota jawab mangwao — sirf models list nahi.
+
+    Models list pass ho kar bhi generate par error aa sakta hai
+    (Gemini AQ. key / model access), is liye asal jawab hi proof hai.
+    """
     s = load_settings()
     provider, model, key = online_target(s)
     if not provider:
         return {"error": model + " Pehle ⚙ Settings me key lagao."}
     label = ONLINE_PROVIDERS[provider]["label"]
     try:
-        ids = _fetch_model_ids(provider, key)
-    except Exception as exc:
-        return {"error": str(_online_error(provider, exc, key))}
-    if ids and model not in ids:
-        # Key theek hai lekin model catalogue me nahi — sahi free
-        # model khud chun kar save kar do, Shahid ko naam na dhundna pare.
-        picked = _pick_free_model(provider, ids, avoid=model)
-        if picked:
-            _remember_model(provider, picked)
-            return {"ok": True, "message": "✅ " + label + " key theek hai. "
-                    "Purana model (" + model + ") nahi mila, sahi free model "
-                    "khud chun liya hai: " + picked + ". Ab sawal bhejo."}
-        return {"error": label + " key theek hai, lekin model (" + model
-                + ") list me nahi mila. ⚙ Settings me model ka naam badlo."}
-    return {"ok": True, "message": "✅ " + label + " key theek hai. "
-            "Ab sawal bhejo, jawab tez aayega (model: " + model + ")."}
+        text = "".join(stream_online(
+            provider, model, key,
+            [{"role": "user", "content": "Sirf aik lafz likho: OK"}])).strip()
+    except EngineError as e:
+        return {"error": str(e)}
+    except Exception:
+        return {"error": label + " tak internet nahi pahuncha. Internet check karo."}
+    if not text:
+        return {"error": label + " se khali jawab aaya. Thodi dair baad dobara test karo."}
+    saved = load_settings()["models"].get(provider) or model
+    return {"ok": True, "message": "✅ " + label + " key theek hai, asal jawab bhi aa gaya"
+            " (model: " + saved + "). Ab sawal bhejo, jawab tez aayega."}
 
 
 def save_file(filename, content):

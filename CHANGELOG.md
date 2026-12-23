@@ -1,5 +1,17 @@
 # SR Assistant — Changelog
 
+## v9 — 2026-12-23 (API key error asal fix)
+- Wajah: Key Test sirf models list check karta tha — list pass ho
+  kar bhi asal jawab par error aa sakta tha (Gemini AQ. key /
+  model access), is liye test "theek" aur chat par error aata tha.
+- Fix: Key Test ab asal chota jawab mangwa kar check karta hai.
+- Aik provider fail ho to doosra provider (key lagi ho) khud try
+  hota hai; Auto me API key ho to pehle online tez, fail ho to
+  Ollama offline.
+- Adhoori/masked (dots wali) key save nahi hoti, saaf wajah milti hai.
+- Gemini ACCESS_TOKEN_TYPE_UNSUPPORTED par hidayat: AI Studio me
+  naye project me nayi key banao.
+- Gemini thought hisa jawab me nahi aata; Bytez list-content sambhala.
 ## v8 — 2026-12-23 (Online API asal fix: Bytez + Gemini)
 - Asal wajah Gemini: May 2026 ke baad AI Studio ki nayi key AQ. se
   shuru hoti hai (auth key) aur OpenAI-compatible raste
